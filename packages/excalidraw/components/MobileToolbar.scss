@@ -40,8 +40,17 @@
 
     // …but not on checked buttons, where the sticky hover of the tap that
     // checked them would otherwise suppress the checked highlight
-    &.ToolIcon--checked .ToolIcon__icon:hover {
-      background-color: var(--color-surface-primary-container);
+    &.ToolIcon_type_toggle.ToolIcon--checked .ToolIcon__icon,
+    &.ToolIcon_type_toggle.ToolIcon--checked .ToolIcon__icon:hover,
+    &.ToolIcon_type_toggle.ToolIcon--checked .ToolIcon__icon:active {
+      background: var(--toolbar-selected-bg);
+      background-color: var(--toolbar-selected-bg);
+      --icon-fill-color: var(--toolbar-selected-icon);
+      --keybinding-color: var(--toolbar-selected-icon);
+
+      svg {
+        color: var(--toolbar-selected-icon);
+      }
     }
 
     svg {

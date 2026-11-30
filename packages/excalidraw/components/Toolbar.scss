@@ -38,11 +38,44 @@
       background-color: transparent;
     }
 
-    // same state colors as checked tool buttons (`ToolIcon--checked`)
+    // solid selection square: black in light theme, white in dark theme
     &--selected,
-    &--selected:hover {
-      background: var(--color-surface-primary-container);
-      color: var(--color-on-primary-container);
+    &--selected:hover,
+    &--selected:active {
+      --background: var(--toolbar-selected-bg);
+      background: var(--toolbar-selected-bg);
+      background-color: var(--toolbar-selected-bg);
+      border-color: var(--toolbar-selected-bg);
+      color: var(--toolbar-selected-icon);
+
+      svg {
+        color: var(--toolbar-selected-icon);
+      }
+    }
+  }
+
+  .App-toolbar
+    .ToolIcon.ToolIcon_type_toggle.ToolIcon--checked:not(.ToolIcon__lock):not(
+      .ToolIcon__penMode
+    )
+    .ToolIcon__icon,
+  .App-toolbar
+    .ToolIcon.ToolIcon_type_toggle.ToolIcon--checked:not(.ToolIcon__lock):not(
+      .ToolIcon__penMode
+    )
+    .ToolIcon__icon:hover,
+  .App-toolbar
+    .ToolIcon.ToolIcon_type_toggle.ToolIcon--checked:not(.ToolIcon__lock):not(
+      .ToolIcon__penMode
+    )
+    .ToolIcon__icon:active {
+    background: var(--toolbar-selected-bg);
+    background-color: var(--toolbar-selected-bg);
+    --icon-fill-color: var(--toolbar-selected-icon);
+    --keybinding-color: var(--toolbar-selected-icon);
+
+    svg {
+      color: var(--toolbar-selected-icon);
     }
   }
 

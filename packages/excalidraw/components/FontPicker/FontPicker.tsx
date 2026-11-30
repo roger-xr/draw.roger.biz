@@ -1,6 +1,6 @@
 import { Popover } from "radix-ui";
 import clsx from "clsx";
-import React, { useCallback } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   FONT_FAMILY,
@@ -41,16 +41,16 @@ import "./FontPicker.scss";
 // length must equal FONT_TOP_PICKS_SLOTS (enforced by fontTopPicks.test.ts)
 export const DEFAULT_FONTS = [
   {
-    value: FONT_FAMILY.Excalifont,
-    icon: FreedrawIcon,
-    text: t("labels.handDrawn"),
-    testId: "font-family-hand-drawn",
-  },
-  {
     value: FONT_FAMILY.Nunito,
     icon: FontFamilyNormalIcon,
     text: t("labels.normal"),
     testId: "font-family-normal",
+  },
+  {
+    value: FONT_FAMILY.Excalifont,
+    icon: FreedrawIcon,
+    text: t("labels.handDrawn"),
+    testId: "font-family-hand-drawn",
   },
   {
     value: FONT_FAMILY["Comic Shanns"],
@@ -98,16 +98,110 @@ const getTopPickFont = (fontFamily: FontFamilyValues) =>
     testId: `font-family-${fontFamily}`,
   };
 
-const needsGlyphSample = (
-  fontFamily: FontFamilyValues,
-  picks: readonly FontFamilyValues[],
-) => {
-  if (defaultFontFamilies.has(fontFamily)) {
-    return false;
-  }
-  const icon = getFontFamilyIcon(fontFamily);
-  return picks.some(
-    (pick) => pick !== fontFamily && getTopPickFont(pick).icon === icon,
+const GLYPH_BOX = 24;
+const GLYPH_FONT_SIZE = 26;
+
+// Lowercase "a" in the pick's own face. Hidden until that face has loaded so
+// the button never flashes a fallback. The baseline is placed from the ink
+// bounds, because each face has a different ascender and x-height.
+const FontFamilyGlyph = ({ fontFamily }: { fontFamily: FontFamilyValues }) => {
+  const ref = useRef<SVGSVGElement>(null);
+  const [state, setState] = useState({
+    ready: false,
+    x: GLYPH_BOX / 2,
+    y: GLYPH_BOX / 2 + GLYPH_FONT_SIZE * 0.33,
+    anchor: "middle" as "middle" | "start",
+  });
+
+  useEffect(() => {
+    const node = ref.current;
+    const ownerDocument = node?.ownerDocument;
+    if (!node || !ownerDocument) {
+      return;
+    }
+
+    const family = getFontFamilyString({ fontFamily });
+    let cancelled = false;
+    const reveal = (next?: { x: number; y: number }) => {
+      if (cancelled) {
+        return;
+      }
+      setState(
+        next
+          ? { ready: true, x: next.x, y: next.y, anchor: "start" }
+          : {
+              ready: true,
+              x: GLYPH_BOX / 2,
+              y: GLYPH_BOX / 2 + GLYPH_FONT_SIZE * 0.33,
+              anchor: "middle",
+            },
+      );
+    };
+
+    const align = () => {
+      const context = ownerDocument.createElement("canvas").getContext("2d");
+      if (!context) {
+        reveal();
+        return;
+      }
+      context.font = `${GLYPH_FONT_SIZE}px ${family}`;
+      const metrics = context.measureText("a");
+      const ascent = metrics.actualBoundingBoxAscent || 0;
+      const descent = metrics.actualBoundingBoxDescent || 0;
+      const left = metrics.actualBoundingBoxLeft || 0;
+      const right = metrics.actualBoundingBoxRight || 0;
+      if (!ascent && !descent) {
+        reveal();
+        return;
+      }
+      // ink center sits on the icon center; `y` is the alphabetic baseline
+      reveal({
+        x: GLYPH_BOX / 2 - (right - left) / 2,
+        y: GLYPH_BOX / 2 + (ascent - descent) / 2,
+      });
+    };
+
+    const pending = ownerDocument.fonts?.load?.(
+      `${GLYPH_FONT_SIZE}px ${family}`,
+      "a",
+    );
+    const probe = ownerDocument.createElement("canvas").getContext("2d");
+    probe && (probe.font = "16px sans-serif");
+    // environments without ink metrics (jsdom) have nothing to align
+    const canMeasureInk =
+      (probe?.measureText("a").actualBoundingBoxAscent || 0) > 0;
+
+    if (!canMeasureInk || !pending || typeof pending.then !== "function") {
+      align();
+      return;
+    }
+
+    pending.then(() => align()).catch(() => reveal());
+
+    return () => {
+      cancelled = true;
+    };
+  }, [fontFamily]);
+
+  return (
+    <svg
+      ref={ref}
+      aria-hidden="true"
+      viewBox={`0 0 ${GLYPH_BOX} ${GLYPH_BOX}`}
+      className="FontPicker__top-pick-sample"
+      style={{ visibility: state.ready ? "visible" : "hidden" }}
+    >
+      <text
+        x={state.x}
+        y={state.y}
+        textAnchor={state.anchor}
+        fill="currentColor"
+        fontFamily={getFontFamilyString({ fontFamily })}
+        fontSize={GLYPH_FONT_SIZE}
+      >
+        a
+      </text>
+    </svg>
   );
 };
 
@@ -176,16 +270,7 @@ const FontTopPicks = ({
                 }
                 data-top-pick-index={index}
               >
-                {needsGlyphSample(fontFamily, picks) ? (
-                  <span
-                    className="FontPicker__top-pick-sample"
-                    style={{ fontFamily: getFontFamilyString({ fontFamily }) }}
-                  >
-                    Aa
-                  </span>
-                ) : (
-                  font.icon
-                )}
+                <FontFamilyGlyph fontFamily={fontFamily} />
               </button>
             );
           })}

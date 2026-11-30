@@ -2012,7 +2012,7 @@ describe("textWysiwyg", () => {
 
       expect(h.state.editingTextElement).toBe(null);
 
-      expect(text.fontFamily).toEqual(FONT_FAMILY.Excalifont);
+      expect(text.fontFamily).toEqual(FONT_FAMILY.Nunito);
 
       fireEvent.click(screen.getByTitle(/code/i));
 
@@ -2026,7 +2026,7 @@ describe("textWysiwyg", () => {
       });
       expect(
         (h.elements[1] as ExcalidrawTextElementWithContainer).fontFamily,
-      ).toEqual(FONT_FAMILY.Excalifont);
+      ).toEqual(FONT_FAMILY.Nunito);
 
       //redo
       Keyboard.withModifierKeys({ ctrl: true, shift: true }, () => {

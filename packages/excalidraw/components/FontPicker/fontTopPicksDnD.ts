@@ -60,10 +60,13 @@ const createFontGhost: CreateTopPicksGhost<FontFamilyValues> = ({
     );
     if (sample) {
       const sampleClone = sample.cloneNode(true) as HTMLElement;
+      const sampleStyle = ownerWindow.getComputedStyle(sample);
       // the ghost is outside the editor's CSS scope
-      sampleClone.style.fontSize =
-        ownerWindow.getComputedStyle(sample).fontSize;
+      sampleClone.style.fontSize = sampleStyle.fontSize;
       sampleClone.style.lineHeight = "1";
+      sampleClone.style.fontFamily = sampleStyle.fontFamily;
+      sampleClone.style.color = sampleStyle.color;
+      sampleClone.style.transform = sampleStyle.transform;
       tile.appendChild(sampleClone);
     }
   }

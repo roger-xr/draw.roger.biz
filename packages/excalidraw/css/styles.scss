@@ -234,6 +234,31 @@ body.excalidraw-cursor-resize * {
     }
   }
 
+  // selected property icons (stroke, fill, font, align…): same square as the
+  // toolbar. Color swatches live outside these lists.
+  .selected-shape-actions .buttonList,
+  .properties-content .buttonList,
+  .picker {
+    button.active,
+    label.active,
+    button.active:hover,
+    label.active:hover,
+    button.active:active,
+    label.active:active {
+      background-color: var(--toolbar-selected-bg);
+      border-color: var(--toolbar-selected-bg);
+      color: var(--toolbar-selected-icon);
+
+      svg {
+        color: var(--toolbar-selected-icon);
+      }
+
+      .picker-keybinding {
+        color: var(--toolbar-selected-icon);
+      }
+    }
+  }
+
   .divider {
     width: 1px;
     background-color: $color-gray-2;

@@ -30,10 +30,11 @@
     border-color: var(--color-primary);
   }
 
-  // glyph sample standing in for a clashing icon (see `needsGlyphSample`)
+  // lowercase "a" drawn in the pinned face (see FontFamilyGlyph).
+  // color comes from the button's svg rules via currentColor
   .FontPicker__top-pick-sample {
-    font-size: 1rem;
-    line-height: 1;
+    pointer-events: none;
+    overflow: visible;
   }
 
   .FontPicker__tip {

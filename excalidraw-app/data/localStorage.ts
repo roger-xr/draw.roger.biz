@@ -1,3 +1,5 @@
+import { FONT_FAMILY } from "@excalidraw/common";
+
 import {
   clearAppStateForLocalStorage,
   getDefaultAppState,
@@ -7,6 +9,42 @@ import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { AppState } from "@excalidraw/excalidraw/types";
 
 import { STORAGE_KEYS } from "../app_constants";
+
+// One-time: sessions that only had the old default (Excalifont) and never
+// picked a font start on Nunito. A later choice of Excalifont stays put.
+const DEFAULT_FONT_MIGRATION_KEY = "excalidraw-default-font-nunito";
+
+type LocalAppState = ReturnType<typeof getDefaultAppState>;
+
+const migrateSavedDefaultFont = (
+  appState: LocalAppState,
+  savedState: string,
+): LocalAppState => {
+  try {
+    if (localStorage.getItem(DEFAULT_FONT_MIGRATION_KEY)) {
+      return appState;
+    }
+    if (
+      appState.currentItemFontFamily === FONT_FAMILY.Excalifont &&
+      appState.fontTopPicks == null
+    ) {
+      const saved = JSON.parse(savedState) as Partial<AppState>;
+      saved.currentItemFontFamily = FONT_FAMILY.Nunito;
+      localStorage.setItem(
+        STORAGE_KEYS.LOCAL_STORAGE_APP_STATE,
+        JSON.stringify(saved),
+      );
+      appState = {
+        ...appState,
+        currentItemFontFamily: FONT_FAMILY.Nunito,
+      };
+    }
+    localStorage.setItem(DEFAULT_FONT_MIGRATION_KEY, "1");
+  } catch (error: any) {
+    console.error(error);
+  }
+  return appState;
+};
 
 export const saveUsernameToLocalStorage = (username: string) => {
   try {
@@ -59,17 +97,28 @@ export const importFromLocalStorage = () => {
   let appState = null;
   if (savedState) {
     try {
-      appState = {
-        ...getDefaultAppState(),
-        ...clearAppStateForLocalStorage(
-          JSON.parse(savedState) as Partial<AppState>,
-        ),
-      };
+      appState = migrateSavedDefaultFont(
+        {
+          ...getDefaultAppState(),
+          ...clearAppStateForLocalStorage(
+            JSON.parse(savedState) as Partial<AppState>,
+          ),
+        },
+        savedState,
+      );
     } catch (error: any) {
       console.error(error);
       // Do nothing because appState is already null
     }
   }
+  try {
+    if (!localStorage.getItem(DEFAULT_FONT_MIGRATION_KEY)) {
+      localStorage.setItem(DEFAULT_FONT_MIGRATION_KEY, "1");
+    }
+  } catch (error: any) {
+    console.error(error);
+  }
+
   return { elements, appState };
 };
 

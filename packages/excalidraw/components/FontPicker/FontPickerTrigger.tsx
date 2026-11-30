@@ -6,7 +6,7 @@ import type { FontFamilyValues } from "@excalidraw/element/types";
 
 import { t } from "../../i18n";
 import { IconButton } from "../IconButton";
-import { TextIcon } from "../icons";
+import { PlusIcon } from "../icons";
 
 import { useExcalidrawSetAppState } from "../App";
 
@@ -17,7 +17,6 @@ interface FontPickerTriggerProps {
 }
 
 export const FontPickerTrigger = ({
-  selectedFontFamily,
   isOpened = false,
   compactMode = false,
 }: FontPickerTriggerProps) => {
@@ -36,7 +35,7 @@ export const FontPickerTrigger = ({
       <div data-openpopup="fontFamily" className="properties-trigger">
         <IconButton
           type="toggle"
-          icon={TextIcon}
+          icon={PlusIcon}
           title={t("labels.showFonts")}
           aria-label={t("labels.showFonts")}
           className="standalone properties-trigger"

@@ -113,13 +113,13 @@ describe("FontPicker", () => {
 
       await waitFor(() =>
         expect(h.state.fontTopPicks).toEqual([
-          FONT_FAMILY.Excalifont,
+          FONT_FAMILY.Nunito,
           FONT_FAMILY["Lilita One"],
           FONT_FAMILY["Comic Shanns"],
         ]),
       );
       expect(getStripFamilies(container)).toEqual([
-        "Hand-drawn",
+        "Normal",
         "Lilita One",
         "Code",
       ]);
@@ -148,15 +148,15 @@ describe("FontPicker", () => {
 
       await waitFor(() =>
         expect(h.state.fontTopPicks).toEqual([
-          FONT_FAMILY.Nunito,
-          FONT_FAMILY["Comic Shanns"],
           FONT_FAMILY.Excalifont,
+          FONT_FAMILY["Comic Shanns"],
+          FONT_FAMILY.Nunito,
         ]),
       );
       expect(getStripFamilies(container)).toEqual([
-        "Normal",
-        "Code",
         "Hand-drawn",
+        "Code",
+        "Normal",
       ]);
     });
 
@@ -169,8 +169,8 @@ describe("FontPicker", () => {
       await waitFor(() =>
         expect(getStripFamilies(container)).toEqual([
           "Lilita One",
-          "Hand-drawn",
           "Normal",
+          "Hand-drawn",
         ]),
       );
 
@@ -190,7 +190,7 @@ describe("FontPicker", () => {
         expect(h.state.fontTopPicks).toEqual([
           FONT_FAMILY["Lilita One"],
           FONT_FAMILY["Comic Shanns"],
-          FONT_FAMILY.Nunito,
+          FONT_FAMILY.Excalifont,
         ]),
       );
     });

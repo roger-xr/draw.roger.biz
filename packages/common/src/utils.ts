@@ -19,6 +19,7 @@ import {
   getFontFamilyFallbacks,
   WINDOWS_EMOJI_FALLBACK_FONT,
 } from "./constants";
+import { getRegisteredGoogleFontFamily } from "./googleFonts";
 
 import type { MaybePromise, ResolutionType } from "./utility-types";
 
@@ -139,6 +140,12 @@ export const getFontFamilyString = ({
 }: {
   fontFamily: FontFamilyValues;
 }) => {
+  const googleFamily = getRegisteredGoogleFontFamily(fontFamily);
+  if (googleFamily) {
+    return `"${googleFamily}"${getFontFamilyFallbacks(fontFamily)
+      .map((fallback) => `, ${fallback}`)
+      .join("")}`;
+  }
   for (const [fontFamilyString, id] of Object.entries(FONT_FAMILY)) {
     if (id === fontFamily) {
       return `${fontFamilyString}${getFontFamilyFallbacks(id)

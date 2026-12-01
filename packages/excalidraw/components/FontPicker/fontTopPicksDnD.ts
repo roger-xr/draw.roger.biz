@@ -43,6 +43,9 @@ const createFontGhost: CreateTopPicksGhost<FontFamilyValues> = ({
   tile.style.borderRadius = templateStyle.borderTopLeftRadius;
 
   const icon = sourceEl.querySelector("svg");
+  const label = sourceEl.querySelector<HTMLElement>(
+    ".dropdown-menu-item__text",
+  );
   if (icon) {
     const templateIconRect = template
       .querySelector("svg")
@@ -68,6 +71,15 @@ const createFontGhost: CreateTopPicksGhost<FontFamilyValues> = ({
       sampleClone.style.color = sampleStyle.color;
       sampleClone.style.transform = sampleStyle.transform;
       tile.appendChild(sampleClone);
+    } else if (label) {
+      const letter = ownerDocument.createElement("span");
+      const labelStyle = ownerWindow.getComputedStyle(label);
+      letter.textContent = "a";
+      letter.style.fontFamily = labelStyle.fontFamily;
+      letter.style.fontSize = "22px";
+      letter.style.lineHeight = "1";
+      letter.style.color = labelStyle.color;
+      tile.appendChild(letter);
     }
   }
 
@@ -76,7 +88,7 @@ const createFontGhost: CreateTopPicksGhost<FontFamilyValues> = ({
   }
 
   // list rows: spawn from (and fly back to) the row's icon
-  const anchorRect = (icon ?? sourceEl).getBoundingClientRect();
+  const anchorRect = (icon ?? label ?? sourceEl).getBoundingClientRect();
   return {
     content: tile,
     rect: new DOMRect(

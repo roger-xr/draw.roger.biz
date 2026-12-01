@@ -4,10 +4,10 @@ import {
   COLOR_PALETTE,
   DEFAULT_ELEMENT_BACKGROUND_PICKS,
   FREEDRAW_STROKE_WIDTH,
-  FONT_FAMILY,
   STROKE_WIDTH,
 } from "@excalidraw/common";
 
+import { JETBRAINS_MONO_FONT_FAMILY } from "../fonts/googleFonts";
 import { Excalidraw } from "../index";
 import { API } from "../tests/helpers/api";
 import { UI } from "../tests/helpers/ui";
@@ -241,15 +241,15 @@ describe("element locking", () => {
       });
       const text = API.createElement({
         type: "text",
-        fontFamily: FONT_FAMILY["Comic Shanns"],
+        fontFamily: JETBRAINS_MONO_FONT_FAMILY,
       });
       API.setElements([rect, text]);
       API.setSelectedElements([rect, text]);
 
       expect(queryByTestId(document.body, `strokeWidth-medium`)).toBeChecked();
-      expect(queryByTestId(document.body, `font-family-code`)).toHaveClass(
-        "active",
-      );
+      expect(
+        queryByTestId(document.body, `font-family-jetbrains-mono`),
+      ).toHaveClass("active");
     });
   });
 });

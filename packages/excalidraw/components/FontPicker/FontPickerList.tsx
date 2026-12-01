@@ -14,18 +14,22 @@ import {
   debounce,
   FONT_FAMILY,
   getFontFamilyString,
+  getRegisteredGoogleFontFamily,
 } from "@excalidraw/common";
 
 import type { ValueOf } from "@excalidraw/common/utility-types";
 
 import { Fonts } from "../../fonts";
-import { t } from "../../i18n";
 import {
-  useApp,
-  useAppProps,
-  useExcalidrawContainer,
-  useStylesPanelMode,
-} from "../App";
+  describeGoogleFont,
+  ensureGoogleFont,
+  GOOGLE_FONT_FAMILIES,
+  JETBRAINS_MONO_FONT_FAMILY,
+  persistGoogleFont,
+  searchGoogleFonts,
+} from "../../fonts/googleFonts";
+import { t } from "../../i18n";
+import { useApp, useAppProps, useExcalidrawContainer } from "../App";
 import { PropertiesPopover } from "../PropertiesPopover";
 import { QuickSearch } from "../QuickSearch";
 import { ScrollableList } from "../ScrollableList";
@@ -37,22 +41,14 @@ import {
 } from "../dropdownMenu/DropdownMenuItem";
 import MenuItemContent from "../dropdownMenu/DropdownMenuItemContent";
 import { getDropdownMenuItemClassName } from "../dropdownMenu/common";
-import {
-  FontFamilyCodeIcon,
-  FontFamilyHeadingIcon,
-  FontFamilyNormalIcon,
-  FreedrawIcon,
-} from "../icons";
 
 import { useFontPickerDnD } from "./fontTopPicksDnD";
 import { fontPickerKeyHandler } from "./keyboardNavHandlers";
 
-import type { JSX } from "react";
 import type { ExcalidrawFontFace } from "../../fonts/ExcalidrawFontFace";
 
 export interface FontDescriptor {
   value: number;
-  icon: JSX.Element;
   text: string;
   deprecated?: true;
   badge?: {
@@ -73,34 +69,40 @@ interface FontPickerListProps {
   onResetTopPicks?: () => void;
 }
 
-export const getFontFamilyIcon = (
-  fontFamily: FontFamilyValues,
-): JSX.Element => {
-  switch (fontFamily) {
-    case FONT_FAMILY.Excalifont:
-    case FONT_FAMILY.Virgil:
-      return FreedrawIcon;
-    case FONT_FAMILY.Nunito:
-    case FONT_FAMILY.Helvetica:
-      return FontFamilyNormalIcon;
-    case FONT_FAMILY["Lilita One"]:
-      return FontFamilyHeadingIcon;
-    case FONT_FAMILY["Comic Shanns"]:
-    case FONT_FAMILY.Cascadia:
-      return FontFamilyCodeIcon;
-    default:
-      return FontFamilyNormalIcon;
-  }
-};
-
 export const getFontFamilyLabel = (
   fontFamily: FontFamilyValues,
   fontFaces: ExcalidrawFontFace[],
 ) =>
   // prefer our config as the browser resolved names may be wrapped in quotes and such
+  getRegisteredGoogleFontFamily(fontFamily) ??
   Object.entries(FONT_FAMILY).find(([, id]) => id === fontFamily)?.[0] ??
   fontFaces[0]?.fontFace?.family ??
   "Unknown";
+
+const googleFontDescriptors = (
+  query: string,
+  taken: Set<number>,
+  builtinNames: Set<string>,
+): FontDescriptor[] => {
+  if (!query) {
+    return [];
+  }
+  const matches: FontDescriptor[] = [];
+  for (const name of searchGoogleFonts(query)) {
+    if (builtinNames.has(name.toLowerCase())) {
+      continue;
+    }
+    const value = describeGoogleFont(name);
+    if (value == null || taken.has(value)) {
+      continue;
+    }
+    matches.push({
+      value,
+      text: name,
+    });
+  }
+  return matches;
+};
 
 export const FontPickerList = React.memo(
   ({
@@ -117,7 +119,6 @@ export const FontPickerList = React.memo(
     const app = useApp();
     const { fonts } = app;
     const { showDeprecatedFonts } = useAppProps();
-    const stylesPanelMode = useStylesPanelMode();
     // present only when the top picks are customizable
     const dnd = useFontPickerDnD();
 
@@ -132,7 +133,6 @@ export const FontPickerList = React.memo(
           .map(([familyId, { metadata, fontFaces }]) => {
             const fontDescriptor = {
               value: familyId,
-              icon: getFontFamilyIcon(familyId),
               text: getFontFamilyLabel(familyId, fontFaces),
             };
 
@@ -161,10 +161,24 @@ export const FontPickerList = React.memo(
       [selectedFontFamily],
     );
 
-    const sceneFonts = useMemo(
-      () => allFonts.filter((font) => sceneFamilies.has(font.value)), // always show all the fonts in the scene, even those that were deprecated
-      [allFonts, sceneFamilies],
-    );
+    const sceneFonts = useMemo(() => {
+      const listed = allFonts.filter((font) => sceneFamilies.has(font.value)); // always show all the fonts in the scene, even those that were deprecated
+      const listedIds = new Set(listed.map((font) => font.value));
+      for (const fontFamily of sceneFamilies) {
+        if (listedIds.has(fontFamily)) {
+          continue;
+        }
+        const name = getRegisteredGoogleFontFamily(fontFamily);
+        if (!name) {
+          continue;
+        }
+        listed.push({
+          value: fontFamily,
+          text: name,
+        });
+      }
+      return listed;
+    }, [allFonts, sceneFamilies]);
 
     const availableFonts = useMemo(
       () =>
@@ -176,15 +190,87 @@ export const FontPickerList = React.memo(
       [allFonts, sceneFamilies, showDeprecatedFonts],
     );
 
-    const filteredFonts = useMemo(
-      () =>
-        arrayToList(
-          [...sceneFonts, ...availableFonts].filter((font) =>
-            font.text?.toLowerCase().includes(searchTerm),
-          ),
-        ),
-      [sceneFonts, availableFonts, searchTerm],
+    const defaultFonts = useMemo<FontDescriptor[]>(
+      () => [
+        { value: FONT_FAMILY.Nunito, text: "Nunito" },
+        { value: FONT_FAMILY.Excalifont, text: "Excalifont" },
+        { value: JETBRAINS_MONO_FONT_FAMILY, text: "JetBrains Mono" },
+      ],
+      [],
     );
+
+    // Full catalog, A to Z, used when the search box is empty.
+    const browseFonts = useMemo(() => {
+      const byName = new Map<string, FontDescriptor>();
+      for (const font of allFonts) {
+        if (!showDeprecatedFonts && font.deprecated) {
+          continue;
+        }
+        byName.set(font.text.toLowerCase(), font);
+      }
+      const merged: FontDescriptor[] = [];
+      const seen = new Set<string>();
+      const push = (font: FontDescriptor) => {
+        const key = font.text.toLowerCase();
+        if (seen.has(key)) {
+          return;
+        }
+        seen.add(key);
+        merged.push(font);
+      };
+      for (const font of byName.values()) {
+        push(font);
+      }
+      for (const name of GOOGLE_FONT_FAMILIES) {
+        const existing = byName.get(name.toLowerCase());
+        if (existing) {
+          push(existing);
+          continue;
+        }
+        const value = describeGoogleFont(name);
+        if (value == null) {
+          continue;
+        }
+        push({ value, text: name });
+      }
+      merged.sort((a, b) =>
+        a.text.localeCompare(b.text, undefined, { sensitivity: "base" }),
+      );
+      return merged;
+    }, [allFonts, showDeprecatedFonts]);
+
+    const filteredFonts = useMemo(() => {
+      if (!searchTerm) {
+        const seen = new Set<number>();
+        const ordered: FontDescriptor[] = [];
+        for (const font of [...defaultFonts, ...sceneFonts, ...browseFonts]) {
+          if (seen.has(font.value)) {
+            continue;
+          }
+          seen.add(font.value);
+          ordered.push(font);
+        }
+        return arrayToList(ordered);
+      }
+      const builtin = [...sceneFonts, ...availableFonts].filter((font) =>
+        font.text?.toLowerCase().includes(searchTerm),
+      );
+      const taken = new Set(builtin.map((font) => font.value));
+      const builtinNames = new Set(
+        allFonts.map((font) => font.text.toLowerCase()),
+      );
+      return arrayToList([
+        ...builtin,
+        ...googleFontDescriptors(searchTerm, taken, builtinNames),
+      ]);
+    }, [
+      searchTerm,
+      defaultFonts,
+      sceneFonts,
+      browseFonts,
+      availableFonts,
+      allFonts,
+    ]);
 
     const hoveredFont = useMemo(() => {
       let font;
@@ -232,6 +318,15 @@ export const FontPickerList = React.memo(
           }
         }
 
+        const googleFont = getRegisteredGoogleFontFamily(fontFamily);
+        if (googleFont) {
+          persistGoogleFont(googleFont);
+          const ownerDocument = container?.ownerDocument;
+          if (ownerDocument) {
+            ensureGoogleFont(googleFont, ownerDocument);
+          }
+        }
+
         onSelect(fontFamily);
 
         // Restore caret position after font selection if editing text
@@ -248,11 +343,34 @@ export const FontPickerList = React.memo(
           }, 0);
         }
       },
-      [onSelect, app.state.editingTextElement],
+      [onSelect, app.state.editingTextElement, container],
     );
 
     const onKeyDown = useCallback<KeyboardEventHandler<HTMLDivElement>>(
       (event) => {
+        // Enter commits the typed query immediately, ahead of the debounced list
+        if (event.key === "Enter") {
+          const query = (inputRef.current?.value ?? "").trim().toLowerCase();
+          if (query && query !== searchTerm) {
+            const builtin = [...sceneFonts, ...availableFonts].filter((font) =>
+              font.text?.toLowerCase().includes(query),
+            );
+            const taken = new Set(builtin.map((font) => font.value));
+            const builtinNames = new Set(
+              allFonts.map((font) => font.text.toLowerCase()),
+            );
+            const match =
+              builtin[0] ??
+              googleFontDescriptors(query, taken, builtinNames)[0];
+            if (match) {
+              event.preventDefault();
+              event.stopPropagation();
+              wrappedOnSelect(match.value);
+              return;
+            }
+          }
+        }
+
         const handled = fontPickerKeyHandler({
           event,
           inputRef,
@@ -268,8 +386,44 @@ export const FontPickerList = React.memo(
           event.stopPropagation();
         }
       },
-      [hoveredFont, filteredFonts, wrappedOnSelect, onHover, onClose],
+      [
+        hoveredFont,
+        filteredFonts,
+        wrappedOnSelect,
+        onHover,
+        onClose,
+        searchTerm,
+        sceneFonts,
+        availableFonts,
+        allFonts,
+      ],
     );
+
+    useEffect(() => {
+      const ownerDocument = container?.ownerDocument;
+      if (!ownerDocument) {
+        return;
+      }
+      const names = new Set<string>();
+      const hoveredName = hoveredFont
+        ? getRegisteredGoogleFontFamily(hoveredFont.value)
+        : undefined;
+      if (hoveredName) {
+        names.add(hoveredName);
+      }
+      for (const font of filteredFonts) {
+        if (names.size >= 8) {
+          break;
+        }
+        const name = getRegisteredGoogleFontFamily(font.value);
+        if (name) {
+          names.add(name);
+        }
+      }
+      for (const name of names) {
+        ensureGoogleFont(name, ownerDocument);
+      }
+    }, [container, hoveredFont, filteredFonts]);
 
     useEffect(() => {
       onOpen();
@@ -293,12 +447,13 @@ export const FontPickerList = React.memo(
     const FontPickerListItem = ({
       font,
       order,
+      isHovered,
     }: {
       font: FontDescriptor;
       order: number;
+      isHovered: boolean;
     }) => {
       const ref = useRef<HTMLButtonElement>(null);
-      const isHovered = font.value === hoveredFont?.value;
       const isSelected = font.value === selectedFontFamily;
 
       useEffect(() => {
@@ -332,11 +487,18 @@ export const FontPickerList = React.memo(
             }
           }}
           onPointerDown={
-            dnd ? (event) => dnd.startSourceDrag(event, font.value) : undefined
+            dnd
+              ? (event) => {
+                  const googleFont = getRegisteredGoogleFontFamily(font.value);
+                  if (googleFont) {
+                    persistGoogleFont(googleFont);
+                  }
+                  dnd.startSourceDrag(event, font.value);
+                }
+              : undefined
           }
         >
           <MenuItemContent
-            icon={font.icon}
             badge={
               font.badge && (
                 <DropDownMenuItemBadge type={font.badge.type}>
@@ -355,27 +517,51 @@ export const FontPickerList = React.memo(
     };
 
     const groups = [];
+    let hoveredAssigned = false;
+    let order = 0;
+    const renderFonts = (fontsToRender: readonly FontDescriptor[]) =>
+      fontsToRender.map((font) => {
+        const isHovered = !hoveredAssigned && font.value === hoveredFont?.value;
+        if (isHovered) {
+          hoveredAssigned = true;
+        }
+        const itemOrder = order;
+        order += 1;
+        return (
+          <FontPickerListItem
+            key={font.value}
+            font={font}
+            order={itemOrder}
+            isHovered={isHovered}
+          />
+        );
+      });
 
-    if (sceneFilteredFonts.length) {
+    if (!searchTerm && defaultFonts.length) {
       groups.push(
-        <DropdownMenuGroup title={t("fontList.sceneFonts")} key="group_1">
-          {sceneFilteredFonts.map((font, index) => (
-            <FontPickerListItem key={font.value} font={font} order={index} />
-          ))}
+        <DropdownMenuGroup
+          title={t("fontList.defaultFonts")}
+          key="group_defaults"
+        >
+          {renderFonts(defaultFonts)}
         </DropdownMenuGroup>,
       );
     }
 
-    if (availableFilteredFonts.length) {
+    const sceneGroup = searchTerm ? sceneFilteredFonts : sceneFonts;
+    if (sceneGroup.length) {
+      groups.push(
+        <DropdownMenuGroup title={t("fontList.sceneFonts")} key="group_1">
+          {renderFonts(sceneGroup)}
+        </DropdownMenuGroup>,
+      );
+    }
+
+    const availableGroup = searchTerm ? availableFilteredFonts : browseFonts;
+    if (availableGroup.length) {
       groups.push(
         <DropdownMenuGroup title={t("fontList.availableFonts")} key="group_2">
-          {availableFilteredFonts.map((font, index) => (
-            <FontPickerListItem
-              key={font.value}
-              font={font}
-              order={index + sceneFilteredFonts.length}
-            />
-          ))}
+          {renderFonts(availableGroup)}
         </DropdownMenuGroup>,
       );
     }
@@ -404,13 +590,11 @@ export const FontPickerList = React.memo(
         onKeyDown={onKeyDown}
         preventAutoFocusOnTouch={!!app.state.editingTextElement}
       >
-        {stylesPanelMode === "full" && (
-          <QuickSearch
-            ref={inputRef}
-            placeholder={t("quickSearch.placeholder")}
-            onChange={debounce(setSearchTerm, 20)}
-          />
-        )}
+        <QuickSearch
+          ref={inputRef}
+          placeholder={t("fontList.searchPlaceholder")}
+          onChange={debounce(setSearchTerm, 20)}
+        />
         <ScrollableList
           className="dropdown-menu fonts manual-hover"
           placeholder={t("fontList.empty")}

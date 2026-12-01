@@ -62,6 +62,7 @@ import { restoreAppState, restoreElements } from "../data/restore";
 import { encodePngMetadata } from "../data/image";
 
 import { Fonts } from "../fonts";
+import { googleFontImportRule } from "../fonts/googleFonts";
 
 import { renderStaticScene } from "../renderer/staticScene";
 import { renderSceneToSvg } from "../renderer/staticSvgScene";
@@ -1112,10 +1113,25 @@ const exportToSvg = async ({
 
   const delimiter = "\n      "; // 6 spaces
 
+  const googleImports: string[] = [];
+  const seenGoogleFonts = new Set<number>();
+  for (const element of elements) {
+    if (element.type !== "text" || seenGoogleFonts.has(element.fontFamily)) {
+      continue;
+    }
+    seenGoogleFonts.add(element.fontFamily);
+    const rule = googleFontImportRule(element.fontFamily);
+    if (rule) {
+      googleImports.push(rule);
+    }
+  }
+
   const style = ownerDocument.createElementNS(SVG_NS, "style");
   style.classList.add("style-fonts");
   style.appendChild(
-    ownerDocument.createTextNode(`${delimiter}${fontFaces.join(delimiter)}`),
+    ownerDocument.createTextNode(
+      `${delimiter}${[...googleImports, ...fontFaces].join(delimiter)}`,
+    ),
   );
 
   defsElement.appendChild(style);

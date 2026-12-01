@@ -15667,7 +15667,7 @@ exports[`regression tests > updates fontSize & fontFamily appState > [end of tes
   "currentItemBackgroundColor": "transparent",
   "currentItemEndArrowhead": "arrow",
   "currentItemFillStyle": "solid",
-  "currentItemFontFamily": 8,
+  "currentItemFontFamily": 1992966318,
   "currentItemFontSize": 20,
   "currentItemOpacity": 100,
   "currentItemRoughness": 1,

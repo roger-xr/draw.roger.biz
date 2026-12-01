@@ -13,6 +13,7 @@ import {
   getFontString,
   getUpdatedTimestamp,
   getLineHeight,
+  googleFontCustomData,
 } from "@excalidraw/common";
 
 import type { Radians } from "@excalidraw/math";
@@ -368,7 +369,10 @@ export const newTextElement = (
   );
 
   const textElementProps: NonDeleted<ExcalidrawTextElement> = {
-    ..._newElementBase<ExcalidrawTextElement>("text", opts),
+    ..._newElementBase<ExcalidrawTextElement>("text", {
+      ...opts,
+      customData: googleFontCustomData(opts.customData, fontFamily),
+    }),
     text,
     fontSize,
     baseFontSize: opts.baseFontSize ?? null,

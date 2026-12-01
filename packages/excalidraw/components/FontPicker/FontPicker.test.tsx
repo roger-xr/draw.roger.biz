@@ -1,5 +1,7 @@
 import { FONT_FAMILY, KEYS } from "@excalidraw/common";
 
+import { JETBRAINS_MONO_FONT_FAMILY } from "../../fonts/googleFonts";
+
 import { Excalidraw } from "../..";
 import { API } from "../../tests/helpers/api";
 import { Keyboard } from "../../tests/helpers/ui";
@@ -115,13 +117,13 @@ describe("FontPicker", () => {
         expect(h.state.fontTopPicks).toEqual([
           FONT_FAMILY.Nunito,
           FONT_FAMILY["Lilita One"],
-          FONT_FAMILY["Comic Shanns"],
+          JETBRAINS_MONO_FONT_FAMILY,
         ]),
       );
       expect(getStripFamilies(container)).toEqual([
         "Normal",
         "Lilita One",
-        "Code",
+        "JetBrains Mono",
       ]);
       // pinning doesn't pick the font
       expect(h.state.currentItemFontFamily).not.toBe(FONT_FAMILY["Lilita One"]);
@@ -149,13 +151,13 @@ describe("FontPicker", () => {
       await waitFor(() =>
         expect(h.state.fontTopPicks).toEqual([
           FONT_FAMILY.Excalifont,
-          FONT_FAMILY["Comic Shanns"],
+          JETBRAINS_MONO_FONT_FAMILY,
           FONT_FAMILY.Nunito,
         ]),
       );
       expect(getStripFamilies(container)).toEqual([
         "Hand-drawn",
-        "Code",
+        "JetBrains Mono",
         "Normal",
       ]);
     });

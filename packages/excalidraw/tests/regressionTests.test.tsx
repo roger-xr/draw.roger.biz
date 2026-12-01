@@ -13,6 +13,7 @@ import { setDateTimeForTests } from "@excalidraw/common";
 
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 
+import { JETBRAINS_MONO_FONT_FAMILY } from "../fonts/googleFonts";
 import { Excalidraw } from "../index";
 import * as StaticScene from "../renderer/staticScene";
 
@@ -658,8 +659,8 @@ describe("regression tests", () => {
   it("updates fontSize & fontFamily appState", () => {
     UI.clickTool("text");
     expect(h.state.currentItemFontFamily).toEqual(FONT_FAMILY.Nunito);
-    fireEvent.click(screen.getByTitle(/code/i));
-    expect(h.state.currentItemFontFamily).toEqual(FONT_FAMILY["Comic Shanns"]);
+    fireEvent.click(screen.getByTitle("JetBrains Mono"));
+    expect(h.state.currentItemFontFamily).toEqual(JETBRAINS_MONO_FONT_FAMILY);
   });
 
   it("deselects selected element, on pointer up, when click hits element bounding box but doesn't hit the element", () => {

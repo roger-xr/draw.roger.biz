@@ -32,6 +32,8 @@ import type {
   NonDeletedExcalidrawElement,
 } from "@excalidraw/element/types";
 
+import { JETBRAINS_MONO_FONT_FAMILY } from "../fonts/googleFonts";
+
 import { Excalidraw } from "../index";
 import { API } from "../tests/helpers/api";
 import { Keyboard, Pointer, UI } from "../tests/helpers/ui";
@@ -2014,11 +2016,11 @@ describe("textWysiwyg", () => {
 
       expect(text.fontFamily).toEqual(FONT_FAMILY.Nunito);
 
-      fireEvent.click(screen.getByTitle(/code/i));
+      fireEvent.click(screen.getByTitle("JetBrains Mono"));
 
       expect(
         (h.elements[1] as ExcalidrawTextElementWithContainer).fontFamily,
-      ).toEqual(FONT_FAMILY["Comic Shanns"]);
+      ).toEqual(JETBRAINS_MONO_FONT_FAMILY);
 
       //undo
       Keyboard.withModifierKeys({ ctrl: true }, () => {
@@ -2034,7 +2036,7 @@ describe("textWysiwyg", () => {
       });
       expect(
         (h.elements[1] as ExcalidrawTextElementWithContainer).fontFamily,
-      ).toEqual(FONT_FAMILY["Comic Shanns"]);
+      ).toEqual(JETBRAINS_MONO_FONT_FAMILY);
     });
 
     it("should wrap text and vertcially center align once text submitted", async () => {
@@ -2442,11 +2444,11 @@ describe("textWysiwyg", () => {
       mouse.select(rectangle);
       Keyboard.keyPress(KEYS.ENTER);
 
-      fireEvent.click(screen.getByTitle(/code/i));
+      fireEvent.click(screen.getByTitle("JetBrains Mono"));
 
       expect(
         (h.elements[1] as ExcalidrawTextElementWithContainer).fontFamily,
-      ).toEqual(FONT_FAMILY["Comic Shanns"]);
+      ).toEqual(JETBRAINS_MONO_FONT_FAMILY);
       expect(getOriginalContainerHeightFromCache(rectangle.id)).toBe(75);
 
       fireEvent.click(screen.getByTitle(/Very large/i));
@@ -2470,10 +2472,10 @@ describe("textWysiwyg", () => {
       mouse.select(rectangle);
       Keyboard.keyPress(KEYS.ENTER);
 
-      fireEvent.click(screen.getByTitle(/code/i));
+      fireEvent.click(screen.getByTitle("JetBrains Mono"));
       expect(
         (h.elements[1] as ExcalidrawTextElementWithContainer).fontFamily,
-      ).toEqual(FONT_FAMILY["Comic Shanns"]);
+      ).toEqual(JETBRAINS_MONO_FONT_FAMILY);
       expect(
         (h.elements[1] as ExcalidrawTextElementWithContainer).lineHeight,
       ).toEqual(1.25);

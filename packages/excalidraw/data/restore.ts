@@ -29,12 +29,14 @@ import {
   getSizeFromPoints,
   normalizeLink,
   getLineHeight,
+  getRegisteredGoogleFontFamily,
   STROKE_WIDTH,
   STROKE_WIDTH_KEYS,
   type StrokeWidthKey,
   isTransparent,
   DEFAULT_ZOOM,
 } from "@excalidraw/common";
+
 import {
   calculateFixedPointForNonElbowArrowBinding,
   getNonDeletedElements,
@@ -106,6 +108,8 @@ import type {
 } from "@excalidraw/element/types";
 
 import type { MarkOptional, Mutable } from "@excalidraw/common/utility-types";
+
+import { adoptGoogleFontFromCustomData } from "../fonts/googleFonts";
 
 import { getDefaultAppState } from "../appState";
 
@@ -1016,6 +1020,13 @@ export const restoreElements = <T extends ExcalidrawElement>(
         }
         existingIds.add(migratedElement.id);
 
+        if (migratedElement.type === "text") {
+          adoptGoogleFontFromCustomData(
+            migratedElement.fontFamily,
+            migratedElement.customData,
+          );
+        }
+
         elements.push(migratedElement);
       }
 
@@ -1251,10 +1262,13 @@ const restoreFontTopPicks = (
   }
   const fontFamilies = new Set<FontFamilyValues>();
   for (const fontFamily of value) {
-    const metadata =
-      typeof fontFamily === "number" ? FONT_METADATA[fontFamily] : undefined;
+    if (typeof fontFamily !== "number") {
+      continue;
+    }
+    const metadata = FONT_METADATA[fontFamily];
+    const isGoogleFont = !!getRegisteredGoogleFontFamily(fontFamily);
     // only families the font picker lists (no internal or fallback fonts)
-    if (!metadata || metadata.private || metadata.fallback) {
+    if (!isGoogleFont && (!metadata || metadata.private || metadata.fallback)) {
       continue;
     }
     fontFamilies.add(fontFamily as FontFamilyValues);

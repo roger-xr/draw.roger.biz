@@ -15,6 +15,7 @@ import {
   FONT_METADATA,
   type FontMetadata,
   getFontString,
+  getRegisteredGoogleFontFamily,
   PromisePool,
   promiseTry,
 } from "@excalidraw/common";
@@ -42,6 +43,7 @@ import { LiberationFontFaces } from "./Liberation";
 import { LilitaFontFaces } from "./Lilita";
 import { NunitoFontFaces } from "./Nunito";
 import { VirgilFontFaces } from "./Virgil";
+import { ensureGoogleFontFamilies } from "./googleFonts";
 import { XiaolaiFontFaces } from "./Xiaolai";
 
 /** warned once per process, not per export (e.g. on a server) */
@@ -175,6 +177,8 @@ export class Fonts {
       charsPerFamily[defaultFontFamily] = new Set("Excalidraw");
     }
 
+    ensureGoogleFontFamilies(sceneFamilies, this.ownerDocument);
+
     return Fonts.loadFontFaces(
       sceneFamilies,
       charsPerFamily,
@@ -195,9 +199,9 @@ export class Fonts {
     elements: readonly ExcalidrawElement[],
     ownerDocument?: Document,
   ): Promise<FontFace[]> => {
-    const fontFaceSet =
-      (ownerDocument ?? (typeof document !== "undefined" ? document : null))
-        ?.fonts ?? getWorkerFontFaceSet();
+    const resolvedDocument =
+      ownerDocument ?? (typeof document !== "undefined" ? document : null);
+    const fontFaceSet = resolvedDocument?.fonts ?? getWorkerFontFaceSet();
 
     const fontFamilies = Fonts.getUniqueFamilies(elements);
 
@@ -219,6 +223,8 @@ export class Fonts {
     }
 
     const charsPerFamily = Fonts.getCharsPerFamily(elements);
+
+    ensureGoogleFontFamilies(fontFamilies, resolvedDocument);
 
     return Fonts.loadFontFaces(fontFamilies, charsPerFamily, fontFaceSet);
   };
@@ -338,10 +344,13 @@ export class Fonts {
       const { fontFaces, metadata } = Fonts.registered.get(family) ?? {};
 
       if (!Array.isArray(fontFaces)) {
-        console.error(
-          `Couldn't find registered fonts for font-family "${family}"`,
-          Fonts.registered,
-        );
+        // Google fonts are loaded from fonts.googleapis.com, not the local registry
+        if (!getRegisteredGoogleFontFamily(family)) {
+          console.error(
+            `Couldn't find registered fonts for font-family "${family}"`,
+            Fonts.registered,
+          );
+        }
         continue;
       }
 

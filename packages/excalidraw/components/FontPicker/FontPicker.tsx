@@ -6,29 +6,25 @@ import {
   FONT_FAMILY,
   FONT_TOP_PICKS_SLOTS,
   getFontFamilyString,
+  getRegisteredGoogleFontFamily,
 } from "@excalidraw/common";
 
 import type { FontFamilyValues } from "@excalidraw/element/types";
 
 import { Fonts } from "../../fonts";
+import {
+  ensureGoogleFont,
+  JETBRAINS_MONO_FONT_FAMILY,
+} from "../../fonts/googleFonts";
 import { t } from "../../i18n";
 import { ButtonSeparator } from "../ButtonSeparator";
-import {
-  FontFamilyCodeIcon,
-  FontFamilyNormalIcon,
-  FreedrawIcon,
-} from "../icons";
 import { TopPicksContextMenu } from "../TopPicksDnD/TopPicksContextMenu";
 import {
   getTopPickReorderOffset,
   TopPicksDnDOutline,
 } from "../TopPicksDnD/topPicksDnD";
 
-import {
-  FontPickerList,
-  getFontFamilyIcon,
-  getFontFamilyLabel,
-} from "./FontPickerList";
+import { FontPickerList, getFontFamilyLabel } from "./FontPickerList";
 import { FontPickerTrigger } from "./FontPickerTrigger";
 import {
   FontPickerDnDContext,
@@ -42,21 +38,18 @@ import "./FontPicker.scss";
 export const DEFAULT_FONTS = [
   {
     value: FONT_FAMILY.Nunito,
-    icon: FontFamilyNormalIcon,
     text: t("labels.normal"),
     testId: "font-family-normal",
   },
   {
     value: FONT_FAMILY.Excalifont,
-    icon: FreedrawIcon,
     text: t("labels.handDrawn"),
     testId: "font-family-hand-drawn",
   },
   {
-    value: FONT_FAMILY["Comic Shanns"],
-    icon: FontFamilyCodeIcon,
-    text: t("labels.code"),
-    testId: "font-family-code",
+    value: JETBRAINS_MONO_FONT_FAMILY,
+    text: "JetBrains Mono",
+    testId: "font-family-jetbrains-mono",
   },
 ];
 
@@ -90,7 +83,6 @@ export const isDefaultFont = (fontFamily: number | null) => {
 const getTopPickFont = (fontFamily: FontFamilyValues) =>
   DEFAULT_FONTS.find((font) => font.value === fontFamily) ?? {
     value: fontFamily,
-    icon: getFontFamilyIcon(fontFamily),
     text: getFontFamilyLabel(
       fontFamily,
       Fonts.registered.get(fontFamily)?.fontFaces ?? [],
@@ -120,7 +112,11 @@ const FontFamilyGlyph = ({ fontFamily }: { fontFamily: FontFamilyValues }) => {
       return;
     }
 
+    const googleFont = getRegisteredGoogleFontFamily(fontFamily);
     const family = getFontFamilyString({ fontFamily });
+    const faceReady = googleFont
+      ? ensureGoogleFont(googleFont, ownerDocument)
+      : Promise.resolve();
     let cancelled = false;
     const reveal = (next?: { x: number; y: number }) => {
       if (cancelled) {
@@ -161,22 +157,32 @@ const FontFamilyGlyph = ({ fontFamily }: { fontFamily: FontFamilyValues }) => {
       });
     };
 
-    const pending = ownerDocument.fonts?.load?.(
-      `${GLYPH_FONT_SIZE}px ${family}`,
-      "a",
-    );
     const probe = ownerDocument.createElement("canvas").getContext("2d");
     probe && (probe.font = "16px sans-serif");
     // environments without ink metrics (jsdom) have nothing to align
     const canMeasureInk =
       (probe?.measureText("a").actualBoundingBoxAscent || 0) > 0;
 
-    if (!canMeasureInk || !pending || typeof pending.then !== "function") {
+    if (!canMeasureInk) {
       align();
       return;
     }
 
-    pending.then(() => align()).catch(() => reveal());
+    const loadFamily = googleFont
+      ? `${GLYPH_FONT_SIZE}px "${googleFont}"`
+      : `${GLYPH_FONT_SIZE}px ${family}`;
+
+    void faceReady.then(() => {
+      if (cancelled) {
+        return;
+      }
+      const pending = ownerDocument.fonts?.load?.(loadFamily, "a");
+      if (!pending || typeof pending.then !== "function") {
+        align();
+        return;
+      }
+      pending.then(() => align()).catch(() => reveal());
+    });
 
     return () => {
       cancelled = true;

@@ -745,9 +745,11 @@
     "placeholder": "Quick search"
   },
   "fontList": {
+    "searchPlaceholder": "Search fonts",
     "badge": {
       "old": "old"
     },
+    "defaultFonts": "Default fonts",
     "sceneFonts": "In this scene",
     "availableFonts": "Available fonts",
     "empty": "No fonts found",

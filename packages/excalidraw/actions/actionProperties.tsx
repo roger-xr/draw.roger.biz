@@ -18,6 +18,8 @@ import {
   arrayToMap,
   getFontFamilyString,
   getLineHeight,
+  getRegisteredGoogleFontFamily,
+  googleFontCustomData,
   isTransparent,
   getStrokeWidthByKey,
   reduceToCommonValue,
@@ -157,6 +159,7 @@ import {
 } from "../components/icons";
 
 import { Fonts } from "../fonts";
+import { ensureGoogleFont } from "../fonts/googleFonts";
 import { getLanguage, t } from "../i18n";
 import {
   canHaveArrowheads,
@@ -1289,11 +1292,18 @@ export const actionChangeFontFamily = register<{
               (oldElement.fontFamily !== nextFontFamily ||
                 currentItemFontFamily) // force update on selection
             ) {
+              const nextCustomData = googleFontCustomData(
+                oldElement.customData,
+                nextFontFamily!,
+              );
               const newElement: ExcalidrawTextElement = newElementWith(
                 oldElement,
                 {
                   fontFamily: nextFontFamily,
                   lineHeight: getLineHeight(nextFontFamily!),
+                  ...(nextCustomData !== oldElement.customData
+                    ? { customData: nextCustomData }
+                    : {}),
                 },
               );
 
@@ -1332,8 +1342,7 @@ export const actionChangeFontFamily = register<{
       const chars = Array.from(uniqueChars.values()).join();
       const ownerDocument = app.props.ownerDocument ?? document;
 
-      if (skipFontFaceCheck || ownerDocument.fonts.check(fontString, chars)) {
-        // we either skip the check (have at least one font face loaded) or do the check and find out all the font faces have loaded
+      const redrawNow = () => {
         for (const [element, container] of elementContainerMapping) {
           // trigger synchronous redraw
           redrawTextBoundingBox(
@@ -1343,9 +1352,11 @@ export const actionChangeFontFamily = register<{
             app.renderEnvironment,
           );
         }
-      } else {
-        // otherwise try to load all font faces for the given chars and redraw elements once our font faces loaded
-        ownerDocument.fonts.load(fontString, chars).then((fontFaces) => {
+      };
+
+      const redrawWhenLoaded = (fontToLoad: string) => {
+        // try to load all font faces for the given chars and redraw elements once they have loaded
+        ownerDocument.fonts.load(fontToLoad, chars).then((fontFaces) => {
           for (const [element, container] of elementContainerMapping) {
             // use latest element state to ensure we don't have closure over an old instance in order to avoid possible race conditions (i.e. font faces load out-of-order while rapidly switching fonts)
             const latestElement = app.scene.getElement(element.id);
@@ -1367,6 +1378,23 @@ export const actionChangeFontFamily = register<{
           // trigger update once we've mutated all the elements, which also updates our cache
           app.fonts.onLoaded(fontFaces);
         });
+      };
+
+      const googleFont = getRegisteredGoogleFontFamily(nextFontFamily);
+      const settle = () => {
+        // the fallback stack can satisfy check() before the requested face is ready
+        const probe = googleFont ? `10px "${googleFont}"` : fontString;
+        if (skipFontFaceCheck || ownerDocument.fonts.check(probe, chars)) {
+          redrawNow();
+        } else {
+          redrawWhenLoaded(googleFont ? probe : fontString);
+        }
+      };
+
+      if (googleFont) {
+        void ensureGoogleFont(googleFont, ownerDocument).then(settle);
+      } else {
+        settle();
       }
     }
 

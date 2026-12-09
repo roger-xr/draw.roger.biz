@@ -1,0 +1,117 @@
+import { useEffect, useRef, useState } from "react";
+
+import { Button } from "@excalidraw/excalidraw/components/Button";
+
+import "./Cloud.scss";
+
+import type { Session } from "@supabase/supabase-js";
+
+const avatarUrl = (session: Session) => {
+  const metadata = session.user.user_metadata;
+  const url = metadata?.avatar_url;
+  return typeof url === "string" ? url : null;
+};
+
+const displayName = (session: Session) => {
+  const metadata = session.user.user_metadata;
+  const name = metadata?.user_name || metadata?.name || metadata?.full_name;
+  return typeof name === "string" && name ? name : "GitHub";
+};
+
+export const CloudControls = ({
+  session,
+  saveLabel,
+  imageNotice,
+  onSignIn,
+  onSignOut,
+  onOpenDrawings,
+}: {
+  session: Session | null;
+  saveLabel: string | null;
+  imageNotice: boolean;
+  onSignIn: () => void;
+  onSignOut: () => void;
+  onOpenDrawings: () => void;
+}) => {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) {
+      return;
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const ownerDocument = rootRef.current?.ownerDocument;
+    if (!ownerDocument) {
+      return;
+    }
+    ownerDocument.addEventListener("pointerdown", onPointerDown);
+    return () =>
+      ownerDocument.removeEventListener("pointerdown", onPointerDown);
+  }, [menuOpen]);
+
+  if (!session) {
+    return (
+      <Button className="collab-button" onSelect={onSignIn} title="Log in">
+        Log in
+      </Button>
+    );
+  }
+
+  const avatar = avatarUrl(session);
+  const name = displayName(session);
+
+  return (
+    <div className="cloud-auth" ref={rootRef}>
+      {saveLabel && (
+        <span
+          className="cloud-save-status"
+          data-state={saveLabel === "Error" ? "error" : "saved"}
+          title={
+            imageNotice
+              ? "Las imágenes aún no se guardan en la nube"
+              : undefined
+          }
+        >
+          {saveLabel}
+          {imageNotice ? " · imágenes locales" : ""}
+        </span>
+      )}
+      <button
+        type="button"
+        className="cloud-user-button"
+        title={name}
+        aria-label={name}
+        onClick={() => setMenuOpen((open) => !open)}
+      >
+        {avatar ? <img src={avatar} alt="" /> : name.slice(0, 1).toUpperCase()}
+      </button>
+      {menuOpen && (
+        <div className="cloud-user-menu" role="menu">
+          <button
+            type="button"
+            onClick={() => {
+              setMenuOpen(false);
+              onOpenDrawings();
+            }}
+          >
+            Mis dibujos
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMenuOpen(false);
+              void onSignOut();
+            }}
+          >
+            Log out
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};

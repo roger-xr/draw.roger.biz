@@ -5,7 +5,9 @@ import { describeGoogleFont } from "@excalidraw/excalidraw/fonts/googleFonts";
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 
 import {
+  cloudDocument,
   collectDrawingFonts,
+  sameUpdatedAt,
   sceneHasUnsavedImages,
   serializeDrawingScene,
 } from "./drawingScene";
@@ -49,5 +51,31 @@ describe("drawing scene", () => {
     );
     expect(scene.files).toBeUndefined();
     expect(scene.elements).toHaveLength(3);
+  });
+
+  it("ignores image status churn and equivalent timestamps", () => {
+    const base = {
+      type: "image",
+      isDeleted: false,
+      fileId: "file-1",
+      x: 10,
+    } as unknown as ExcalidrawElement;
+    const pending = cloudDocument(
+      [{ ...base, status: "pending", versionNonce: 1 } as ExcalidrawElement],
+      {},
+      {},
+    );
+    const saved = cloudDocument(
+      [{ ...base, status: "saved", versionNonce: 2 } as ExcalidrawElement],
+      {},
+      {},
+    );
+    expect(saved.json).toBe(pending.json);
+    expect(
+      sameUpdatedAt(
+        "2026-12-09T18:00:00.000Z",
+        "2026-12-09T18:00:00.000+00:00",
+      ),
+    ).toBe(true);
   });
 });

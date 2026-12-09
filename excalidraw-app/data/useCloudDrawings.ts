@@ -27,9 +27,9 @@ import {
   type DrawingSummary,
 } from "./drawingsApi";
 import {
-  collectDrawingFonts,
+  cloudDocument,
+  sameUpdatedAt,
   sceneHasUnsavedImages,
-  serializeDrawingScene,
   type DrawingFonts,
 } from "./drawingScene";
 import { getSupabase } from "./supabaseClient";
@@ -80,6 +80,11 @@ export const useCloudDrawings = (
   const readyRef = useRef(false);
   const timerRef = useRef<number>(0);
   const payloadRef = useRef("");
+  const failedRef = useRef("");
+  const savingRef = useRef(false);
+  const queuedRef = useRef(false);
+  const conflictRef = useRef(false);
+  const scheduleSaveRef = useRef<() => void>(() => {});
   const latestRef = useRef<{
     elements: readonly ExcalidrawElement[];
     appState: AppState;
@@ -143,10 +148,12 @@ export const useCloudDrawings = (
         updatedAt: record.updated_at,
       };
       localStorage.setItem(CURRENT_DRAWING_KEY, record.id);
-      payloadRef.current = JSON.stringify({
-        scene: serializeDrawingScene(elements, appState, api.getFiles()),
-        fonts: collectDrawingFonts(elements),
-      });
+      payloadRef.current = cloudDocument(
+        elements,
+        appState,
+        api.getFiles(),
+      ).json;
+      failedRef.current = "";
       setImageNotice(sceneHasUnsavedImages(elements));
       readyRef.current = true;
     },
@@ -154,6 +161,14 @@ export const useCloudDrawings = (
   );
 
   const saveNow = useCallback(async (force = false) => {
+    if (savingRef.current) {
+      queuedRef.current = true;
+      return;
+    }
+    if (conflictRef.current && !force) {
+      return;
+    }
+
     const client = getSupabase();
     const currentSession = sessionRef.current;
     const latest = latestRef.current;
@@ -161,21 +176,25 @@ export const useCloudDrawings = (
       return;
     }
 
-    const scene = serializeDrawingScene(
+    const document = cloudDocument(
       latest.elements,
       latest.appState,
       latest.files,
     );
-    const fonts = collectDrawingFonts(latest.elements);
-    const payload = JSON.stringify({ scene, fonts });
+    const payload = document.json;
+    if (
+      !force &&
+      (payload === payloadRef.current || payload === failedRef.current)
+    ) {
+      return;
+    }
     if (payload.length > MAX_SAVE_CHARS) {
+      failedRef.current = payload;
       setSaveLabel("Error");
       return;
     }
-    if (!force && payload === payloadRef.current) {
-      return;
-    }
 
+    savingRef.current = true;
     setImageNotice(sceneHasUnsavedImages(latest.elements));
     setSaveLabel("Guardando");
 
@@ -185,8 +204,8 @@ export const useCloudDrawings = (
       if (!current) {
         const created = await insertDrawing(client, currentSession, {
           title,
-          scene,
-          fonts,
+          scene: document.scene,
+          fonts: document.fonts,
         });
         currentRef.current = {
           id: created.id,
@@ -197,7 +216,9 @@ export const useCloudDrawings = (
       } else {
         if (!force && current.updatedAt) {
           const remote = await fetchDrawingUpdatedAt(client, current.id);
-          if (remote && remote !== current.updatedAt) {
+          if (remote && !sameUpdatedAt(remote, current.updatedAt)) {
+            conflictRef.current = true;
+            failedRef.current = payload;
             setConflict(true);
             setSaveLabel("Error");
             return;
@@ -205,16 +226,25 @@ export const useCloudDrawings = (
         }
         const saved = await updateDrawing(client, current.id, {
           title,
-          scene,
-          fonts,
+          scene: document.scene,
+          fonts: document.fonts,
         });
         current.updatedAt = saved.updated_at;
       }
       payloadRef.current = payload;
+      failedRef.current = "";
+      conflictRef.current = false;
       setConflict(false);
       setSaveLabel("Guardado");
     } catch {
+      failedRef.current = payload;
       setSaveLabel("Error");
+    } finally {
+      savingRef.current = false;
+      if (queuedRef.current) {
+        queuedRef.current = false;
+        scheduleSaveRef.current();
+      }
     }
   }, []);
 
@@ -226,6 +256,7 @@ export const useCloudDrawings = (
         void saveNow(false);
       }, SAVE_DELAY_MS) ?? 0;
   }, [saveNow]);
+  scheduleSaveRef.current = scheduleSave;
 
   const onSceneChange = useCallback(
     (
@@ -234,7 +265,11 @@ export const useCloudDrawings = (
       files: BinaryFiles,
     ) => {
       latestRef.current = { elements, appState, files };
-      if (!sessionRef.current || !readyRef.current) {
+      if (!sessionRef.current || !readyRef.current || conflictRef.current) {
+        return;
+      }
+      const payload = cloudDocument(elements, appState, files).json;
+      if (payload === payloadRef.current || payload === failedRef.current) {
         return;
       }
       scheduleSave();
@@ -259,14 +294,7 @@ export const useCloudDrawings = (
     if (!storedId || !client) {
       const latest = latestRef.current;
       payloadRef.current = latest
-        ? JSON.stringify({
-            scene: serializeDrawingScene(
-              latest.elements,
-              latest.appState,
-              latest.files,
-            ),
-            fonts: collectDrawingFonts(latest.elements),
-          })
+        ? cloudDocument(latest.elements, latest.appState, latest.files).json
         : "";
       readyRef.current = true;
       return;
@@ -282,14 +310,7 @@ export const useCloudDrawings = (
           localStorage.removeItem(CURRENT_DRAWING_KEY);
           const latest = latestRef.current;
           payloadRef.current = latest
-            ? JSON.stringify({
-                scene: serializeDrawingScene(
-                  latest.elements,
-                  latest.appState,
-                  latest.files,
-                ),
-                fonts: collectDrawingFonts(latest.elements),
-              })
+            ? cloudDocument(latest.elements, latest.appState, latest.files).json
             : "";
           readyRef.current = true;
           return;
@@ -433,9 +454,14 @@ export const useCloudDrawings = (
     duplicate,
     remove,
     overwrite: () => {
+      conflictRef.current = false;
+      failedRef.current = "";
       setConflict(false);
       void saveNow(true);
     },
-    dismissConflict: () => setConflict(false),
+    dismissConflict: () => {
+      conflictRef.current = false;
+      setConflict(false);
+    },
   };
 };

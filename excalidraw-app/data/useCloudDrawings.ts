@@ -38,6 +38,7 @@ import type { Session } from "@supabase/supabase-js";
 
 const CURRENT_DRAWING_KEY = "excalidraw-cloud-drawing";
 const SAVE_DELAY_MS = 3000;
+const MAX_SAVE_CHARS = 2_000_000;
 
 export type CloudSaveLabel = "Guardando" | "Guardado" | "Error" | null;
 
@@ -51,7 +52,9 @@ const preloadFonts = async (
   fonts: DrawingFonts | null,
   ownerDocument: Document,
 ) => {
-  const names = fonts?.googleFonts ?? [];
+  const names = (fonts?.googleFonts ?? []).filter(
+    (name) => typeof name === "string",
+  );
   await Promise.all(
     names.map(async (name) => {
       persistGoogleFont(name);
@@ -165,6 +168,10 @@ export const useCloudDrawings = (
     );
     const fonts = collectDrawingFonts(latest.elements);
     const payload = JSON.stringify({ scene, fonts });
+    if (payload.length > MAX_SAVE_CHARS) {
+      setSaveLabel("Error");
+      return;
+    }
     if (!force && payload === payloadRef.current) {
       return;
     }

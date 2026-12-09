@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 
 import { Dialog } from "@excalidraw/excalidraw/components/Dialog";
 
+import { singleLineLabel } from "../data/profile";
+
 import "./Cloud.scss";
 
 import type { DrawingSummary } from "../data/drawingsApi";
@@ -96,7 +98,12 @@ export const DrawingsDialog = ({
                 onClick={(event) => {
                   const view = event.currentTarget.ownerDocument.defaultView;
                   if (
-                    view?.confirm(`¿Borrar «${drawing.title || "Untitled"}»?`)
+                    view?.confirm(
+                      `¿Borrar «${singleLineLabel(
+                        drawing.title,
+                        "Untitled",
+                      )}»?`,
+                    )
                   ) {
                     onDelete(drawing.id);
                   }

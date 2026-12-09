@@ -2,20 +2,19 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@excalidraw/excalidraw/components/Button";
 
+import { safeGithubAvatarUrl, singleLineLabel } from "../data/profile";
+
 import "./Cloud.scss";
 
 import type { Session } from "@supabase/supabase-js";
 
-const avatarUrl = (session: Session) => {
-  const metadata = session.user.user_metadata;
-  const url = metadata?.avatar_url;
-  return typeof url === "string" ? url : null;
-};
+const avatarUrl = (session: Session) =>
+  safeGithubAvatarUrl(session.user.user_metadata?.avatar_url);
 
 const displayName = (session: Session) => {
   const metadata = session.user.user_metadata;
   const name = metadata?.user_name || metadata?.name || metadata?.full_name;
-  return typeof name === "string" && name ? name : "GitHub";
+  return singleLineLabel(typeof name === "string" ? name : "", "GitHub");
 };
 
 export const CloudControls = ({
@@ -92,7 +91,11 @@ export const CloudControls = ({
         aria-label={name}
         onClick={() => setMenuOpen((open) => !open)}
       >
-        {avatar ? <img src={avatar} alt="" /> : name.slice(0, 1).toUpperCase()}
+        {avatar ? (
+          <img src={avatar} alt="" referrerPolicy="no-referrer" />
+        ) : (
+          name.slice(0, 1).toUpperCase()
+        )}
       </button>
       {menuOpen && (
         <div className="cloud-user-menu" role="menu">

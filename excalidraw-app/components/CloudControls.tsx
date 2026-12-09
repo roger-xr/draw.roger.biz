@@ -56,7 +56,11 @@ export const CloudControls = ({
 
   if (!session) {
     return (
-      <Button className="collab-button" onSelect={onSignIn} title="Log in">
+      <Button
+        className="collab-button cloud-login-button"
+        onSelect={onSignIn}
+        title="Log in"
+      >
         Log in
       </Button>
     );

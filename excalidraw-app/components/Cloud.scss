@@ -1,4 +1,16 @@
 .excalidraw {
+  .collab-button.cloud-login-button {
+    --button-width: auto;
+    width: auto;
+    min-width: 4.75rem;
+    height: var(--lg-button-size);
+    padding: 0 0.875rem;
+    white-space: nowrap;
+    line-height: 1;
+    font-weight: 700;
+    font-size: 1rem;
+  }
+
   .cloud-auth {
     display: flex;
     align-items: center;

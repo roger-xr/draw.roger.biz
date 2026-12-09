@@ -966,7 +966,7 @@ body.excalidraw-cursor-resize * {
   @at-root .excalidraw.theme--dark#{&} {
     .App-mobile-menu,
     .App-menu__left {
-      --button-hover-bg: #363541;
+      --button-hover-bg: var(--menu-hover-bg);
       --button-bg: var(--color-surface-high);
     }
   }

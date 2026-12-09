@@ -126,7 +126,7 @@ $verticalBreakpoint: 861px;
       }
 
       .item-selected {
-        background-color: var(--color-surface-mid);
+        background-color: var(--menu-hover-bg, var(--color-surface-mid));
       }
 
       .item-disabled {

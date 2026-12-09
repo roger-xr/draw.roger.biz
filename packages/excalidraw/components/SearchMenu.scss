@@ -127,14 +127,14 @@
     }
 
     &:hover {
-      background-color: var(--color-surface-high);
+      background-color: var(--menu-hover-bg, var(--color-surface-high));
     }
     &:active {
       border-color: var(--color-primary);
     }
 
     &.active {
-      background-color: var(--color-surface-high);
+      background-color: var(--menu-hover-bg, var(--color-surface-high));
     }
   }
 }

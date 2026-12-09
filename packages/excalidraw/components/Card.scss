@@ -34,6 +34,13 @@
       margin-bottom: auto;
     }
 
+    &.Card--autosave {
+      .Card-icon,
+      .Card-button.ToolIcon_type_button .ToolIcon__label {
+        color: var(--color-surface-lowest);
+      }
+    }
+
     & .Card-button.ToolIcon_type_button {
       height: 2.5rem;
       margin-top: 1em;

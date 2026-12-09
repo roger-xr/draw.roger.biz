@@ -1,18 +1,17 @@
 import React from "react";
 import { nanoid } from "nanoid";
 
-import { trackEvent } from "@excalidraw/excalidraw/analytics";
+import { MIME_TYPES } from "@excalidraw/common";
+
 import { Card } from "@excalidraw/excalidraw/components/Card";
-import { ExcalidrawLogo } from "@excalidraw/excalidraw/components/ExcalidrawLogo";
 import { IconButton } from "@excalidraw/excalidraw/components/IconButton";
-import { MIME_TYPES, getFrame } from "@excalidraw/common";
+import { CloudIcon } from "@excalidraw/excalidraw/components/icons";
 import {
   encryptData,
   generateEncryptionKey,
 } from "@excalidraw/excalidraw/data/encryption";
 import { serializeAsJSON } from "@excalidraw/excalidraw/data/json";
 import { isInitializedImageElement } from "@excalidraw/element";
-import { useI18n } from "@excalidraw/excalidraw/i18n";
 
 import type {
   FileId,
@@ -84,47 +83,22 @@ export const exportToExcalidrawPlus = async (
 };
 
 export const ExportToExcalidrawPlus: React.FC<{
-  elements: readonly NonDeletedExcalidrawElement[];
-  appState: Partial<AppState>;
-  files: BinaryFiles;
-  name: string;
-  onError: (error: Error) => void;
-  onSuccess: () => void;
-}> = ({ elements, appState, files, name, onError, onSuccess }) => {
-  const { t } = useI18n();
+  onSignIn: () => void;
+}> = ({ onSignIn }) => {
   return (
-    <Card color="primary">
-      <div className="Card-icon">
-        <ExcalidrawLogo
-          style={{
-            [`--color-logo-icon` as any]: "#fff",
-            width: "2.8rem",
-            height: "2.8rem",
-          }}
-        />
-      </div>
-      <h2>Excalidraw+</h2>
+    <Card color="primary" className="Card--autosave">
+      <div className="Card-icon">{CloudIcon}</div>
+      <h2>Autosave</h2>
       <div className="Card-details">
-        {t("exportDialog.excalidrawplus_description")}
+        Save automatically your scene to the cloud
       </div>
       <IconButton
         className="Card-button"
         type="button"
-        title={t("exportDialog.excalidrawplus_button")}
-        aria-label={t("exportDialog.excalidrawplus_button")}
+        title="Log in"
+        aria-label="Log in"
         showAriaLabel={true}
-        onClick={async () => {
-          try {
-            trackEvent("export", "eplus", `ui (${getFrame()})`);
-            await exportToExcalidrawPlus(elements, appState, files, name);
-            onSuccess();
-          } catch (error: any) {
-            console.error(error);
-            if (error.name !== "AbortError") {
-              onError(new Error(t("exportDialog.excalidrawplus_exportError")));
-            }
-          }
-        }}
+        onClick={onSignIn}
       />
     </Card>
   );

@@ -21,11 +21,12 @@ const COLOR_MAP = {
 
 export const Card: React.FC<{
   color: "primary" | "lime" | "pink";
+  className?: string;
   children?: React.ReactNode;
-}> = ({ children, color }) => {
+}> = ({ children, color, className }) => {
   return (
     <div
-      className="Card"
+      className={className ? `Card ${className}` : "Card"}
       style={{
         ["--card-color" as any]: COLOR_MAP[color].base,
         ["--card-color-darker" as any]: COLOR_MAP[color].darker,

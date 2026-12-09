@@ -995,30 +995,16 @@ const ExcalidrawWrapper = () => {
             toggleTheme: true,
             export: {
               onExportToBackend,
-              renderCustomUI: excalidrawAPI
-                ? (elements, appState, files) => {
-                    return (
-                      <ExportToExcalidrawPlus
-                        elements={elements}
-                        appState={appState}
-                        files={files}
-                        name={excalidrawAPI.getName()}
-                        onError={(error) => {
-                          excalidrawAPI?.updateScene({
-                            appState: {
-                              errorMessage: error.message,
-                            },
-                          });
-                        }}
-                        onSuccess={() => {
-                          excalidrawAPI.updateScene({
-                            appState: { openDialog: null },
-                          });
-                        }}
-                      />
-                    );
-                  }
-                : undefined,
+              renderCustomUI: () => (
+                <ExportToExcalidrawPlus
+                  onSignIn={() => {
+                    excalidrawAPI?.updateScene({
+                      appState: { openDialog: null },
+                    });
+                    void auth.signIn();
+                  }}
+                />
+              ),
             },
           },
         }}
@@ -1083,6 +1069,13 @@ const ExcalidrawWrapper = () => {
           isCollabEnabled={isCollabAvailable}
           theme={appTheme}
           refresh={() => forceRefresh((prev) => !prev)}
+          isLoggedIn={!!auth.session}
+          onSignIn={() => {
+            void auth.signIn();
+          }}
+          onSignOut={() => {
+            void auth.signOut();
+          }}
         />
         <AppWelcomeScreen
           onCollabDialogOpen={onCollabDialogOpen}

@@ -67,7 +67,11 @@
 
   .context-menu-item:hover {
     color: var(--popup-bg-color);
-    background-color: var(--select-highlight-color);
+    background-color: var(--menu-hover-bg, var(--select-highlight-color));
+
+    @at-root .excalidraw.theme--dark#{&} {
+      color: var(--color-on-surface);
+    }
 
     &.dangerous {
       .context-menu-item__label {

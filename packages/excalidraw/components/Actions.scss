@@ -341,6 +341,6 @@
 }
 
 :root.theme--dark .shape-actions-theme-scope {
-  --button-hover-bg: #363541;
+  --button-hover-bg: var(--menu-hover-bg);
   --button-bg: var(--color-surface-high);
 }

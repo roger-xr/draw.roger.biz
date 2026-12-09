@@ -1,0 +1,434 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { CaptureUpdateAction } from "@excalidraw/element";
+
+import { restoreAppState, restoreElements } from "@excalidraw/excalidraw";
+
+import {
+  ensureGoogleFont,
+  persistGoogleFont,
+} from "@excalidraw/excalidraw/fonts/googleFonts";
+
+import type { ExcalidrawElement } from "@excalidraw/element/types";
+import type {
+  AppState,
+  BinaryFiles,
+  ExcalidrawImperativeAPI,
+} from "@excalidraw/excalidraw/types";
+
+import {
+  deleteDrawing,
+  fetchDrawing,
+  fetchDrawingUpdatedAt,
+  insertDrawing,
+  listDrawings,
+  renameDrawing,
+  updateDrawing,
+  type DrawingSummary,
+} from "./drawingsApi";
+import {
+  collectDrawingFonts,
+  sceneHasUnsavedImages,
+  serializeDrawingScene,
+  type DrawingFonts,
+} from "./drawingScene";
+import { getSupabase } from "./supabaseClient";
+
+import type { Session } from "@supabase/supabase-js";
+
+const CURRENT_DRAWING_KEY = "excalidraw-cloud-drawing";
+const SAVE_DELAY_MS = 3000;
+
+export type CloudSaveLabel = "Guardando" | "Guardado" | "Error" | null;
+
+type CurrentDrawing = {
+  id: string;
+  title: string;
+  updatedAt: string | null;
+};
+
+const preloadFonts = async (
+  fonts: DrawingFonts | null,
+  ownerDocument: Document,
+) => {
+  const names = fonts?.googleFonts ?? [];
+  await Promise.all(
+    names.map(async (name) => {
+      persistGoogleFont(name);
+      await ensureGoogleFont(name, ownerDocument);
+    }),
+  );
+};
+
+export const useCloudDrawings = (
+  excalidrawAPI: ExcalidrawImperativeAPI | null,
+  session: Session | null,
+  authReady: boolean,
+  ownerDocument: Document | null,
+) => {
+  const [saveLabel, setSaveLabel] = useState<CloudSaveLabel>(null);
+  const [imageNotice, setImageNotice] = useState(false);
+  const [drawingsOpen, setDrawingsOpen] = useState(false);
+  const [drawings, setDrawings] = useState<DrawingSummary[]>([]);
+  const [drawingsError, setDrawingsError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState(false);
+
+  const currentRef = useRef<CurrentDrawing | null>(null);
+  const readyRef = useRef(false);
+  const timerRef = useRef<number>(0);
+  const payloadRef = useRef("");
+  const latestRef = useRef<{
+    elements: readonly ExcalidrawElement[];
+    appState: AppState;
+    files: BinaryFiles;
+  } | null>(null);
+  const apiRef = useRef(excalidrawAPI);
+  apiRef.current = excalidrawAPI;
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+  const viewRef = useRef<Window | null>(ownerDocument?.defaultView ?? null);
+  viewRef.current = ownerDocument?.defaultView ?? null;
+
+  const refreshList = useCallback(async () => {
+    const client = getSupabase();
+    if (!client || !sessionRef.current) {
+      return;
+    }
+    try {
+      setDrawings(await listDrawings(client));
+      setDrawingsError(null);
+    } catch (error) {
+      setDrawingsError(error instanceof Error ? error.message : "Error");
+    }
+  }, []);
+
+  const applyDrawing = useCallback(
+    async (record: {
+      id: string;
+      title: string;
+      updated_at: string;
+      scene: { elements?: unknown; appState?: unknown };
+      fonts: DrawingFonts | null;
+    }) => {
+      const api = apiRef.current;
+      if (!api) {
+        return;
+      }
+      readyRef.current = false;
+      const fontDocument = viewRef.current?.document;
+      if (fontDocument) {
+        await preloadFonts(record.fonts, fontDocument);
+      }
+      const elements = restoreElements(
+        (record.scene?.elements as readonly ExcalidrawElement[]) ?? [],
+        null,
+        { repairBindings: true },
+      );
+      const appState = restoreAppState(
+        record.scene?.appState as Partial<AppState>,
+        api.getAppState(),
+      );
+      api.updateScene({
+        elements,
+        appState,
+        captureUpdate: CaptureUpdateAction.NEVER,
+      });
+      api.history.clear();
+      currentRef.current = {
+        id: record.id,
+        title: record.title || "Untitled",
+        updatedAt: record.updated_at,
+      };
+      localStorage.setItem(CURRENT_DRAWING_KEY, record.id);
+      payloadRef.current = JSON.stringify({
+        scene: serializeDrawingScene(elements, appState, api.getFiles()),
+        fonts: collectDrawingFonts(elements),
+      });
+      setImageNotice(sceneHasUnsavedImages(elements));
+      readyRef.current = true;
+    },
+    [],
+  );
+
+  const saveNow = useCallback(async (force = false) => {
+    const client = getSupabase();
+    const currentSession = sessionRef.current;
+    const latest = latestRef.current;
+    if (!client || !currentSession || !latest || !readyRef.current) {
+      return;
+    }
+
+    const scene = serializeDrawingScene(
+      latest.elements,
+      latest.appState,
+      latest.files,
+    );
+    const fonts = collectDrawingFonts(latest.elements);
+    const payload = JSON.stringify({ scene, fonts });
+    if (!force && payload === payloadRef.current) {
+      return;
+    }
+
+    setImageNotice(sceneHasUnsavedImages(latest.elements));
+    setSaveLabel("Guardando");
+
+    try {
+      const current = currentRef.current;
+      const title = current?.title || "Untitled";
+      if (!current) {
+        const created = await insertDrawing(client, currentSession, {
+          title,
+          scene,
+          fonts,
+        });
+        currentRef.current = {
+          id: created.id,
+          title,
+          updatedAt: created.updated_at,
+        };
+        localStorage.setItem(CURRENT_DRAWING_KEY, created.id);
+      } else {
+        if (!force && current.updatedAt) {
+          const remote = await fetchDrawingUpdatedAt(client, current.id);
+          if (remote && remote !== current.updatedAt) {
+            setConflict(true);
+            setSaveLabel("Error");
+            return;
+          }
+        }
+        const saved = await updateDrawing(client, current.id, {
+          title,
+          scene,
+          fonts,
+        });
+        current.updatedAt = saved.updated_at;
+      }
+      payloadRef.current = payload;
+      setConflict(false);
+      setSaveLabel("Guardado");
+    } catch {
+      setSaveLabel("Error");
+    }
+  }, []);
+
+  const scheduleSave = useCallback(() => {
+    const view = viewRef.current;
+    view?.clearTimeout(timerRef.current);
+    timerRef.current =
+      view?.setTimeout(() => {
+        void saveNow(false);
+      }, SAVE_DELAY_MS) ?? 0;
+  }, [saveNow]);
+
+  const onSceneChange = useCallback(
+    (
+      elements: readonly ExcalidrawElement[],
+      appState: AppState,
+      files: BinaryFiles,
+    ) => {
+      latestRef.current = { elements, appState, files };
+      if (!sessionRef.current || !readyRef.current) {
+        return;
+      }
+      scheduleSave();
+    },
+    [scheduleSave],
+  );
+
+  useEffect(() => {
+    if (!authReady) {
+      return;
+    }
+    if (!session) {
+      readyRef.current = false;
+      currentRef.current = null;
+      setSaveLabel(null);
+      return;
+    }
+
+    let active = true;
+    const storedId = localStorage.getItem(CURRENT_DRAWING_KEY);
+    const client = getSupabase();
+    if (!storedId || !client) {
+      const latest = latestRef.current;
+      payloadRef.current = latest
+        ? JSON.stringify({
+            scene: serializeDrawingScene(
+              latest.elements,
+              latest.appState,
+              latest.files,
+            ),
+            fonts: collectDrawingFonts(latest.elements),
+          })
+        : "";
+      readyRef.current = true;
+      return;
+    }
+
+    readyRef.current = false;
+    fetchDrawing(client, storedId)
+      .then(async (record) => {
+        if (!active) {
+          return;
+        }
+        if (!record) {
+          localStorage.removeItem(CURRENT_DRAWING_KEY);
+          const latest = latestRef.current;
+          payloadRef.current = latest
+            ? JSON.stringify({
+                scene: serializeDrawingScene(
+                  latest.elements,
+                  latest.appState,
+                  latest.files,
+                ),
+                fonts: collectDrawingFonts(latest.elements),
+              })
+            : "";
+          readyRef.current = true;
+          return;
+        }
+        await applyDrawing(record);
+      })
+      .catch(() => {
+        if (active) {
+          readyRef.current = true;
+          setSaveLabel("Error");
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [authReady, session, applyDrawing]);
+
+  useEffect(() => {
+    const view = ownerDocument?.defaultView;
+    return () => {
+      view?.clearTimeout(timerRef.current);
+    };
+  }, [ownerDocument]);
+
+  useEffect(() => {
+    const view = ownerDocument?.defaultView;
+    if (!view) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!sessionRef.current || !event.shiftKey) {
+        return;
+      }
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) {
+        return;
+      }
+      if (event.key.toLowerCase() !== "o") {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, [contenteditable='true']")) {
+        return;
+      }
+      event.preventDefault();
+      setDrawingsOpen(true);
+      void refreshList();
+    };
+    view.addEventListener("keydown", onKeyDown);
+    return () => view.removeEventListener("keydown", onKeyDown);
+  }, [ownerDocument, refreshList]);
+
+  const openDrawings = useCallback(() => {
+    setDrawingsOpen(true);
+    void refreshList();
+  }, [refreshList]);
+
+  const openDrawing = useCallback(
+    async (id: string) => {
+      const client = getSupabase();
+      if (!client) {
+        return;
+      }
+      const record = await fetchDrawing(client, id);
+      if (!record) {
+        setDrawingsError("No se encontró el dibujo");
+        return;
+      }
+      await applyDrawing(record);
+      setDrawingsOpen(false);
+    },
+    [applyDrawing],
+  );
+
+  const rename = useCallback(
+    async (id: string, title: string) => {
+      const client = getSupabase();
+      if (!client) {
+        return;
+      }
+      const updatedAt = await renameDrawing(client, id, title);
+      if (currentRef.current?.id === id) {
+        currentRef.current.title = title;
+        currentRef.current.updatedAt = updatedAt;
+      }
+      await refreshList();
+    },
+    [refreshList],
+  );
+
+  const duplicate = useCallback(
+    async (id: string) => {
+      const client = getSupabase();
+      const currentSession = sessionRef.current;
+      if (!client || !currentSession) {
+        return;
+      }
+      const record = await fetchDrawing(client, id);
+      if (!record) {
+        return;
+      }
+      await insertDrawing(client, currentSession, {
+        title: `${record.title || "Untitled"} copy`,
+        scene: record.scene,
+        fonts: record.fonts ?? { googleFonts: [] },
+      });
+      await refreshList();
+    },
+    [refreshList],
+  );
+
+  const remove = useCallback(
+    async (id: string) => {
+      const client = getSupabase();
+      if (!client) {
+        return;
+      }
+      await deleteDrawing(client, id);
+      if (currentRef.current?.id === id) {
+        currentRef.current = null;
+        localStorage.removeItem(CURRENT_DRAWING_KEY);
+        payloadRef.current = "";
+      }
+      await refreshList();
+    },
+    [refreshList],
+  );
+
+  return {
+    saveLabel,
+    imageNotice,
+    drawingsOpen,
+    drawings,
+    drawingsError,
+    conflict,
+    onSceneChange,
+    openDrawings,
+    closeDrawings: () => setDrawingsOpen(false),
+    openDrawing,
+    rename,
+    duplicate,
+    remove,
+    overwrite: () => {
+      setConflict(false);
+      void saveNow(true);
+    },
+    dismissConflict: () => setConflict(false),
+  };
+};

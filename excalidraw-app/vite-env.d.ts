@@ -38,6 +38,11 @@ interface ImportMetaEnv {
 
   VITE_APP_GIT_SHA: string;
 
+  /** Supabase project URL. Publishable, safe in the browser. */
+  VITE_SUPABASE_URL: string;
+  /** Supabase publishable anon key (`sb_publishable_...`). */
+  VITE_SUPABASE_ANON_KEY: string;
+
   MODE: string;
 
   DEV: string;

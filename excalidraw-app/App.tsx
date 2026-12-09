@@ -14,6 +14,7 @@ import {
   CommandPalette,
   DEFAULT_CATEGORIES,
 } from "@excalidraw/excalidraw/components/CommandPalette/CommandPalette";
+import { Dialog } from "@excalidraw/excalidraw/components/Dialog";
 import { ErrorDialog } from "@excalidraw/excalidraw/components/ErrorDialog";
 import { OverwriteConfirmDialog } from "@excalidraw/excalidraw/components/OverwriteConfirm/OverwriteConfirm";
 import { openConfirmModal } from "@excalidraw/excalidraw/components/OverwriteConfirm/OverwriteConfirmState";
@@ -131,6 +132,10 @@ import {
   localStorageQuotaExceededAtom,
 } from "./data/LocalData";
 import { isBrowserStorageStateNewer } from "./data/tabSync";
+import { CloudControls } from "./components/CloudControls";
+import { DrawingsDialog } from "./components/DrawingsDialog";
+import { useCloudDrawings } from "./data/useCloudDrawings";
+import { useSupabaseAuth } from "./data/useSupabaseAuth";
 import { ShareDialog, shareDialogStateAtom } from "./share/ShareDialog";
 import CollabError, { collabErrorIndicatorAtom } from "./collab/CollabError";
 import { useHandleAppTheme } from "./useHandleAppTheme";
@@ -404,6 +409,15 @@ const ExcalidrawWrapper = () => {
       trackEvent("load", "version", getVersion());
     }, VERSION_TIMEOUT);
   }, []);
+
+  const auth = useSupabaseAuth();
+  const [ownerDocument, setOwnerDocument] = useState<Document | null>(null);
+  const cloud = useCloudDrawings(
+    excalidrawAPI,
+    auth.session,
+    auth.ready,
+    ownerDocument,
+  );
 
   const [, setShareDialogState] = useAtom(shareDialogStateAtom);
   const [collabAPI] = useAtom(collabAPIAtom);
@@ -760,6 +774,8 @@ const ExcalidrawWrapper = () => {
       });
     }
 
+    cloud.onSceneChange(elements, appState, files);
+
     // Render the debug scene if the debug canvas is available
     if (debugCanvasRef.current && excalidrawAPI) {
       debugRenderer(
@@ -956,6 +972,12 @@ const ExcalidrawWrapper = () => {
   return (
     <div
       style={{ height: "100%" }}
+      ref={(node) => {
+        const next = node?.ownerDocument ?? null;
+        if (next !== ownerDocument) {
+          setOwnerDocument(next);
+        }
+      }}
       className={clsx("excalidraw-app", {
         "is-collaborating": isCollaborating,
       })}
@@ -1008,19 +1030,38 @@ const ExcalidrawWrapper = () => {
         theme={editorTheme}
         onThemeChange={setAppTheme}
         renderTopRightUI={(isMobile) => {
-          if (isMobile || !collabAPI || !isCollabAvailable) {
+          if (isMobile) {
             return null;
           }
 
+          const share =
+            collabAPI && isCollabAvailable ? (
+              <>
+                {collabError.message && (
+                  <CollabError collabError={collabError} />
+                )}
+                <LiveCollaborationTrigger
+                  isCollaborating={isCollaborating}
+                  onSelect={() =>
+                    setShareDialogState({ isOpen: true, type: "share" })
+                  }
+                  editorInterface={editorInterface}
+                />
+              </>
+            ) : null;
+
           return (
             <div className="excalidraw-ui-top-right">
-              {collabError.message && <CollabError collabError={collabError} />}
-              <LiveCollaborationTrigger
-                isCollaborating={isCollaborating}
-                onSelect={() =>
-                  setShareDialogState({ isOpen: true, type: "share" })
-                }
-                editorInterface={editorInterface}
+              {auth.session ? share : null}
+              <CloudControls
+                session={auth.session}
+                saveLabel={cloud.saveLabel}
+                imageNotice={cloud.imageNotice}
+                onSignIn={() => {
+                  void auth.signIn();
+                }}
+                onSignOut={auth.signOut}
+                onOpenDrawings={cloud.openDrawings}
               />
             </div>
           );
@@ -1115,6 +1156,46 @@ const ExcalidrawWrapper = () => {
           <ErrorDialog onClose={() => setErrorMessage("")}>
             {errorMessage}
           </ErrorDialog>
+        )}
+        {auth.unauthorized && (
+          <Dialog
+            title="No autorizado"
+            onCloseRequest={auth.dismissUnauthorized}
+          >
+            <p>No autorizado</p>
+          </Dialog>
+        )}
+        {auth.configError && (
+          <Dialog title="Supabase" onCloseRequest={auth.dismissConfigError}>
+            <p>Faltan VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY.</p>
+          </Dialog>
+        )}
+        {cloud.conflict && (
+          <Dialog title="Conflicto" onCloseRequest={cloud.dismissConflict}>
+            <p>Este dibujo cambió en otra pestaña.</p>
+            <button type="button" onClick={cloud.overwrite}>
+              Sobrescribir
+            </button>
+          </Dialog>
+        )}
+        {cloud.drawingsOpen && (
+          <DrawingsDialog
+            drawings={cloud.drawings}
+            error={cloud.drawingsError}
+            onClose={cloud.closeDrawings}
+            onOpen={(id) => {
+              void cloud.openDrawing(id);
+            }}
+            onRename={(id, title) => {
+              void cloud.rename(id, title);
+            }}
+            onDuplicate={(id) => {
+              void cloud.duplicate(id);
+            }}
+            onDelete={(id) => {
+              void cloud.remove(id);
+            }}
+          />
         )}
 
         <CommandPalette

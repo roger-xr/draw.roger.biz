@@ -1042,6 +1042,7 @@ const ExcalidrawWrapper = () => {
               <CloudControls
                 session={auth.session}
                 saveLabel={cloud.saveLabel}
+                saveDetail={cloud.saveDetail}
                 imageNotice={cloud.imageNotice}
                 onSignIn={() => {
                   void auth.signIn();

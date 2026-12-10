@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@excalidraw/excalidraw/components/Button";
 
+import { cloudImageNote } from "../data/drawingScene";
 import { safeGithubAvatarUrl, singleLineLabel } from "../data/profile";
 
 import "./Cloud.scss";
@@ -20,13 +21,15 @@ const displayName = (session: Session) => {
 export const CloudControls = ({
   session,
   saveLabel,
+  saveDetail,
   imageNotice,
   onSignIn,
   onSignOut,
   onOpenDrawings,
 }: {
   session: Session | null;
-  saveLabel: string | null;
+  saveLabel: "Guardando" | "Guardado" | "Error" | null;
+  saveDetail: string;
   imageNotice: boolean;
   onSignIn: () => void;
   onSignOut: () => void;
@@ -74,14 +77,17 @@ export const CloudControls = ({
         <span
           className="cloud-save-status"
           data-state={saveLabel === "Error" ? "error" : "saved"}
-          title={
-            imageNotice
-              ? "Las imágenes aún no se guardan en la nube"
-              : undefined
-          }
+          title={saveLabel === "Error" ? saveDetail || undefined : undefined}
         >
           {saveLabel}
-          {imageNotice ? " · imágenes locales" : ""}
+        </span>
+      )}
+      {cloudImageNote(saveLabel, imageNotice) && (
+        <span
+          className="cloud-save-status"
+          title="Las imágenes aún no se guardan en la nube"
+        >
+          imágenes locales
         </span>
       )}
       <button

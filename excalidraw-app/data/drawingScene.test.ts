@@ -6,6 +6,7 @@ import type { ExcalidrawElement } from "@excalidraw/element/types";
 
 import {
   cloudDocument,
+  cloudImageNote,
   collectDrawingFonts,
   sameUpdatedAt,
   sceneHasUnsavedImages,
@@ -71,11 +72,38 @@ describe("drawing scene", () => {
       {},
     );
     expect(saved.json).toBe(pending.json);
+    expect(saved.json).not.toContain("base64");
+    const embedded = cloudDocument(
+      [
+        {
+          ...base,
+          dataURL: "data:image/png;base64,aaaa",
+        } as unknown as ExcalidrawElement,
+      ],
+      {},
+      {
+        "file-1": {
+          mimeType: "image/png",
+          id: "file-1" as never,
+          dataURL: "data:image/png;base64,bbbb" as never,
+          created: 1,
+        },
+      },
+    );
+    expect(embedded.json).not.toContain("base64");
     expect(
       sameUpdatedAt(
         "2026-12-09T18:00:00.000Z",
         "2026-12-09T18:00:00.000+00:00",
       ),
     ).toBe(true);
+    expect(
+      sameUpdatedAt(
+        "2026-12-10T17:04:12.123456+00",
+        "2026-12-10T17:04:12.123456+00:00",
+      ),
+    ).toBe(true);
+    expect(cloudImageNote("Guardado", true)).toBe("imágenes locales");
+    expect(cloudImageNote("Error", true)).toBeNull();
   });
 });

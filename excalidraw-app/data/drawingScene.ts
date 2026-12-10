@@ -53,6 +53,7 @@ export const cloudDocument = (
   files: BinaryFiles,
 ) => {
   const scene = serializeDrawingScene(elements, appState, files);
+  delete scene.files;
   if (Array.isArray(scene.elements)) {
     scene.elements = scene.elements.map((element: Record<string, unknown>) => {
       if (!element || typeof element !== "object") {
@@ -62,11 +63,27 @@ export const cloudDocument = (
       for (const key of CLOUD_VOLATILE_KEYS) {
         delete copy[key];
       }
+      // Image bytes stay on this device. A data URL must not fail the cloud save.
+      delete copy.dataURL;
       return copy;
     });
   }
   const fonts = collectDrawingFonts(elements);
   return { scene, fonts, json: JSON.stringify({ scene, fonts }) };
+};
+
+const parseTimestamp = (value: string) => {
+  const direct = Date.parse(value);
+  if (!Number.isNaN(direct)) {
+    return direct;
+  }
+  // Postgres can return a short offset (`+00`) that Date.parse rejects after `T`.
+  return Date.parse(
+    value
+      .trim()
+      .replace(" ", "T")
+      .replace(/([+-]\d{2})$/, "$1:00"),
+  );
 };
 
 export const sameUpdatedAt = (left: string | null, right: string | null) => {
@@ -76,10 +93,16 @@ export const sameUpdatedAt = (left: string | null, right: string | null) => {
   if (!left || !right) {
     return false;
   }
-  const leftTime = Date.parse(left);
-  const rightTime = Date.parse(right);
+  const leftTime = parseTimestamp(left);
+  const rightTime = parseTimestamp(right);
   return !Number.isNaN(leftTime) && leftTime === rightTime;
 };
+
+/** Image warning is separate from a failed save, so it never reads as the error. */
+export const cloudImageNote = (
+  saveLabel: "Guardando" | "Guardado" | "Error" | null,
+  hasImages: boolean,
+) => (hasImages && saveLabel !== "Error" ? "imágenes locales" : null);
 
 export const sceneHasUnsavedImages = (elements: readonly ExcalidrawElement[]) =>
   elements.some((element) => !element.isDeleted && isImageElement(element));

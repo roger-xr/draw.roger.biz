@@ -40,6 +40,20 @@ const CURRENT_DRAWING_KEY = "excalidraw-cloud-drawing";
 const SAVE_DELAY_MS = 3000;
 const MAX_SAVE_CHARS = 2_000_000;
 
+const describeSaveError = (error: unknown) => {
+  const message =
+    error && typeof error === "object" && "message" in error
+      ? String((error as { message: unknown }).message)
+      : "";
+  const cleaned = message.replace(/\s+/g, " ").trim();
+  return cleaned ? cleaned.slice(0, 140) : "No se pudo guardar";
+};
+
+const errorCode = (error: unknown) =>
+  error && typeof error === "object" && "code" in error
+    ? String((error as { code: unknown }).code)
+    : "";
+
 export type CloudSaveLabel = "Guardando" | "Guardado" | "Error" | null;
 
 type CurrentDrawing = {
@@ -70,6 +84,7 @@ export const useCloudDrawings = (
   ownerDocument: Document | null,
 ) => {
   const [saveLabel, setSaveLabel] = useState<CloudSaveLabel>(null);
+  const [saveDetail, setSaveDetail] = useState("");
   const [imageNotice, setImageNotice] = useState(false);
   const [drawingsOpen, setDrawingsOpen] = useState(false);
   const [drawings, setDrawings] = useState<DrawingSummary[]>([]);
@@ -81,6 +96,7 @@ export const useCloudDrawings = (
   const timerRef = useRef<number>(0);
   const payloadRef = useRef("");
   const failedRef = useRef("");
+  const autoRetryRef = useRef(false);
   const savingRef = useRef(false);
   const queuedRef = useRef(false);
   const conflictRef = useRef(false);
@@ -190,6 +206,7 @@ export const useCloudDrawings = (
     }
     if (payload.length > MAX_SAVE_CHARS) {
       failedRef.current = payload;
+      setSaveDetail("La escena es demasiado grande");
       setSaveLabel("Error");
       return;
     }
@@ -220,7 +237,8 @@ export const useCloudDrawings = (
             conflictRef.current = true;
             failedRef.current = payload;
             setConflict(true);
-            setSaveLabel("Error");
+            setSaveDetail("");
+            setSaveLabel(null);
             return;
           }
         }
@@ -235,9 +253,40 @@ export const useCloudDrawings = (
       failedRef.current = "";
       conflictRef.current = false;
       setConflict(false);
+      setSaveDetail("");
       setSaveLabel("Guardado");
-    } catch {
+    } catch (error) {
+      let failure = error;
+      // The stored id no longer matches a row we can update. Save as a new drawing.
+      if (errorCode(error) === "PGRST116" && currentRef.current) {
+        const title = currentRef.current.title || "Untitled";
+        currentRef.current = null;
+        localStorage.removeItem(CURRENT_DRAWING_KEY);
+        try {
+          const created = await insertDrawing(client, currentSession, {
+            title,
+            scene: document.scene,
+            fonts: document.fonts,
+          });
+          currentRef.current = {
+            id: created.id,
+            title,
+            updatedAt: created.updated_at,
+          };
+          localStorage.setItem(CURRENT_DRAWING_KEY, created.id);
+          payloadRef.current = payload;
+          failedRef.current = "";
+          conflictRef.current = false;
+          setConflict(false);
+          setSaveDetail("");
+          setSaveLabel("Guardado");
+          return;
+        } catch (insertError) {
+          failure = insertError;
+        }
+      }
       failedRef.current = payload;
+      setSaveDetail(describeSaveError(failure));
       setSaveLabel("Error");
     } finally {
       savingRef.current = false;
@@ -317,9 +366,10 @@ export const useCloudDrawings = (
         }
         await applyDrawing(record);
       })
-      .catch(() => {
+      .catch((error) => {
         if (active) {
           readyRef.current = true;
+          setSaveDetail(describeSaveError(error));
           setSaveLabel("Error");
         }
       });
@@ -335,6 +385,29 @@ export const useCloudDrawings = (
       view?.clearTimeout(timerRef.current);
     };
   }, [ownerDocument]);
+
+  // A failed save used to stay on screen forever. Retry once; a second failure sticks.
+  useEffect(() => {
+    if (saveLabel !== "Error" || conflictRef.current) {
+      return;
+    }
+    const view = viewRef.current;
+    if (!view || !readyRef.current) {
+      return;
+    }
+    if (!currentRef.current && view.localStorage.getItem(CURRENT_DRAWING_KEY)) {
+      return;
+    }
+    const timer = view.setTimeout(() => {
+      if (autoRetryRef.current || conflictRef.current) {
+        return;
+      }
+      autoRetryRef.current = true;
+      failedRef.current = "";
+      void saveNow(false);
+    }, 400);
+    return () => view.clearTimeout(timer);
+  }, [saveLabel, saveNow]);
 
   useEffect(() => {
     const view = ownerDocument?.defaultView;
@@ -441,6 +514,7 @@ export const useCloudDrawings = (
 
   return {
     saveLabel,
+    saveDetail,
     imageNotice,
     drawingsOpen,
     drawings,
